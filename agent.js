@@ -158,16 +158,73 @@ function wrapUntrusted(text) {
   return `<untrusted_web_content>\n${clean}\n</untrusted_web_content>`
 }
 
-/** The only endpoints the API key may be sent to. */
-export const ENDPOINTS = [
-  { id: "token-factory", label: "FPT AI Token Factory (token-api.fpt.ai)", url: "https://token-api.fpt.ai/v1/chat/completions" },
-  { id: "mkp", label: "FPT Cloud Marketplace – MKP (mkp-api.fptcloud.com)", url: "https://mkp-api.fptcloud.com/v1/chat/completions" },
+/**
+ * LLM providers (all OpenAI-compatible chat/completions).
+ * keyCheckUrl: where a key is validated when /models doesn't check it (OpenRouter lists models for anyone).
+ * toolsOnly: only list models whose metadata says they support tools (OpenRouter's metadata is reliable).
+ */
+export const PROVIDERS = [
+  {
+    id: "token-factory",
+    label: "FPT AI Token Factory",
+    url: "https://token-api.fpt.ai/v1/chat/completions",
+    preferred: "Qwen3.8-27B",
+    keyRequired: true,
+  },
+  {
+    id: "mkp",
+    label: "FPT Cloud Marketplace (MKP)",
+    url: "https://mkp-api.fptcloud.com/v1/chat/completions",
+    preferred: "Qwen3.8-27B",
+    keyRequired: true,
+  },
+  {
+    id: "openrouter",
+    label: "OpenRouter",
+    url: "https://openrouter.ai/api/v1/chat/completions",
+    keyCheckUrl: "https://openrouter.ai/api/v1/key",
+    toolsOnly: true,
+    keyRequired: true,
+  },
+  { id: "custom", label: "Custom (OpenAI-compatible)", url: "", keyRequired: false },
 ]
-export const isKnownEndpoint = (url) => ENDPOINTS.some((e) => e.url === url)
+export const providerById = (id) => PROVIDERS.find((p) => p.id === id)
 export const modelsUrl = (chatUrl) => chatUrl.replace(/\/chat\/completions\/?$/, "/models")
 
+/** "https://host/v1" or "https://host/v1/chat/completions" → the chat/completions URL. */
+export function toChatUrl(raw) {
+  const s = String(raw ?? "").trim().replace(/\/+$/, "")
+  if (!s) return ""
+  return /\/chat\/completions$/.test(s) ? s : `${s}/chat/completions`
+}
+
+const LOCAL_HOSTS = ["localhost", "127.0.0.1", "[::1]"]
+
+/** "" when the API key may be sent to this URL; otherwise why not. */
+export function endpointProblem(url) {
+  let u
+  try {
+    u = new URL(url)
+  } catch {
+    return "Endpoint không phải URL hợp lệ"
+  }
+  const local = LOCAL_HOSTS.includes(u.hostname)
+  if (u.protocol !== "https:" && !(u.protocol === "http:" && local)) return "Endpoint phải dùng https:// (http chỉ cho localhost)"
+  if (u.username || u.password) return "Không đặt thông tin đăng nhập trong URL endpoint"
+  if (u.search || u.hash) return "Endpoint không được chứa ?query hoặc #hash"
+  return ""
+}
+
+/** Provider-specific request headers. */
+export function extraHeaders(url) {
+  // OpenRouter attribution: shows the app name in the user's OpenRouter activity.
+  if (/^https:\/\/openrouter\.ai\//.test(url)) return { "X-Title": "FPT Browser Agent" }
+  return {}
+}
+
 function checkEndpoint(url) {
-  if (!isKnownEndpoint(url)) throw new Error("Endpoint không nằm trong danh sách cho phép. Mở ⚙ Cài đặt để chọn lại.")
+  const bad = endpointProblem(url)
+  if (bad) throw new Error(`${bad}. Mở ⚙ Cài đặt để sửa.`)
 }
 
 const ACTIONS = new Set(["click", "type", "key", "scroll", "drag", "navigate", "tabs", "select_option", "hover"])
@@ -265,7 +322,10 @@ export class Agent {
     const signal = this.abort.signal
     const settings = await this.getSettings()
     try {
-      if (!settings.apiKey) throw new Error("Chưa có API key. Mở ⚙ Cài đặt để nhập.")
+      if (!settings.model || !settings.endpoint) throw new Error("Chưa cấu hình provider/model. Mở ⚙ Cài đặt.")
+      if (!settings.apiKey && providerById(settings.provider)?.keyRequired !== false) {
+        throw new Error("Chưa có API key. Mở ⚙ Cài đặt để nhập.")
+      }
       checkEndpoint(settings.endpoint)
       await this.currentTab()
       if (this.messages.length === 0) this.messages.push({ role: "system", content: systemPrompt(settings) })
@@ -399,7 +459,11 @@ export class Agent {
     for (let attempt = 0; attempt < 4; attempt++) {
       const res = await fetch(settings.endpoint, {
         method: "POST",
-        headers: { "Content-Type": "application/json", Authorization: `Bearer ${settings.apiKey}` },
+        headers: {
+          "Content-Type": "application/json",
+          ...(settings.apiKey ? { Authorization: `Bearer ${settings.apiKey}` } : {}),
+          ...extraHeaders(settings.endpoint),
+        },
         body: JSON.stringify(body),
         signal: AbortSignal.any([signal, AbortSignal.timeout(LLM_TIMEOUT_MS)]),
       }).catch((e) => {

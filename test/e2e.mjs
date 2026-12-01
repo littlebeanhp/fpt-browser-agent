@@ -17,11 +17,45 @@ const llmModel = process.env.FPT_MODEL ?? ""
 const outDir = path.join(here, "out")
 fs.mkdirSync(outDir, { recursive: true })
 
+// Test page + a mock OpenAI-compatible API for the Custom provider:
+//   /mock/v1/{models,chat/completions}   key "good-key" required
+//   /nomodels/v1/chat/completions        no /models, no key, only model "my-model"
+const mockCalls = []
 const server = http.createServer((req, res) => {
-  res.setHeader("Content-Type", "text/html; charset=utf-8")
-  res.end(fs.readFileSync(path.join(here, "page.html")))
+  const json = (status, body) => {
+    res.writeHead(status, { "Content-Type": "application/json", "Access-Control-Allow-Origin": "*" })
+    res.end(JSON.stringify(body))
+  }
+  let body = ""
+  req.on("data", (c) => (body += c))
+  req.on("end", () => {
+    const auth = req.headers.authorization ?? ""
+    if (req.url.startsWith("/mock/")) {
+      if (auth !== "Bearer good-key") return json(401, { error: "bad key" })
+      if (req.url === "/mock/v1/models") {
+        return json(200, { data: [
+          { id: "mock-model", supported_parameters: ["tools"], architecture: { input_modalities: ["text"] } },
+          { id: "mock-vision", supported_parameters: ["tools"], architecture: { input_modalities: ["image", "text"] } },
+        ] })
+      }
+      if (req.url === "/mock/v1/chat/completions") {
+        const b = JSON.parse(body || "{}")
+        mockCalls.push({ model: b.model, auth, tools: (b.tools ?? []).length, title: req.headers["x-title"] })
+        return json(200, { choices: [{ message: { role: "assistant", content: "MOCK_OK" } }], usage: { prompt_tokens: 5, completion_tokens: 1 } })
+      }
+    }
+    if (req.url === "/nomodels/v1/chat/completions") {
+      const b = JSON.parse(body || "{}")
+      if (b.model !== "my-model") return json(400, { error: `unknown model ${b.model}` })
+      return json(200, { choices: [{ message: { role: "assistant", content: "pong" } }] })
+    }
+    if (req.url.startsWith("/nomodels/")) return json(404, { error: "not found" })
+    res.setHeader("Content-Type", "text/html; charset=utf-8")
+    res.end(fs.readFileSync(path.join(here, "page.html")))
+  })
 }).listen(0)
-const pageUrl = `http://127.0.0.1:${server.address().port}/page.html`
+const base = `http://127.0.0.1:${server.address().port}`
+const pageUrl = `${base}/page.html`
 
 const browser = await puppeteer.launch({
   executablePath: chromePath,
@@ -61,88 +95,168 @@ try {
   const manifest = JSON.parse(fs.readFileSync(path.join(extDir, "manifest.json"), "utf8"))
   check("manifest description ≤ 132 chars, English", manifest.description.length <= 132 && /^Automate/.test(manifest.description), manifest.description)
 
-  // ---------------------------------------------------------------- settings flow: endpoint → key → check → model → save
-  const TOKEN = "https://token-api.fpt.ai/v1/chat/completions"
-  const MKP = "https://mkp-api.fptcloud.com/v1/chat/completions"
+  // ---------------------------------------------------------------- settings flow: provider → key → check → model → save
   const form = () =>
     panel.evaluate(() => ({
-      endpoints: [...document.querySelectorAll("#endpoint option")].map((o) => o.value),
-      endpoint: document.getElementById("endpoint").value,
+      providers: [...document.querySelectorAll("#provider option")].map((o) => o.value),
+      provider: document.getElementById("provider").value,
+      customVisible: !document.getElementById("customRow").hidden,
+      keyOptionalVisible: !document.getElementById("keyOptional").hidden,
+      keyPlaceholder: document.getElementById("apiKey").placeholder,
       key: document.getElementById("apiKey").value,
       conn: document.getElementById("connStatus").textContent,
       modelDisabled: document.getElementById("model").disabled,
       model: document.getElementById("model").value,
       models: document.querySelectorAll("#model option").length,
+      manualVisible: !document.getElementById("modelManual").hidden,
       saveDisabled: document.getElementById("saveSettings").disabled,
       maxSteps: document.getElementById("maxSteps").value,
     }))
-  const setForm = (endpoint, key) =>
-    panel.evaluate((endpoint, key) => {
-      const ep = document.getElementById("endpoint")
-      if (ep.value !== endpoint) {
-        ep.value = endpoint
-        ep.dispatchEvent(new Event("change"))
-      }
-      const k = document.getElementById("apiKey")
-      k.value = key
-      k.dispatchEvent(new Event("input"))
-    }, endpoint, key)
+  const setValue = (id, value, ev = "input") =>
+    panel.evaluate((id, value, ev) => {
+      const el = document.getElementById(id)
+      el.value = value
+      el.dispatchEvent(new Event(ev))
+    }, id, value, ev)
+  const setForm = async (provider, key) => {
+    if ((await form()).provider !== provider) await setValue("provider", provider, "change")
+    await setValue("apiKey", key)
+  }
   const testConn = async () => {
     await panel.click("#testConn")
     await panel.waitForFunction(() => !document.getElementById("testConn").disabled && !/Đang kiểm tra/.test(document.getElementById("connStatus").textContent), { timeout: 30000 })
     return form()
   }
+  const stored = () => panel.evaluate(async () => (await chrome.storage.local.get("settings")).settings)
+  const save = async () => {
+    await panel.click("#saveSettings")
+    await new Promise((r) => setTimeout(r, 300))
+    return stored()
+  }
+
+  const openSettings = async () => {
+    // Saving auto-hides the panel after 600 ms; let that happen, then open it fresh.
+    await new Promise((r) => setTimeout(r, 700))
+    await panel.evaluate(() => (document.getElementById("settings").hidden = true))
+    await panel.click("#openSettings")
+    await panel.waitForFunction(() => /thành công|Không kết nối/.test(document.getElementById("connStatus").textContent), { timeout: 30000 })
+  }
   let f = await form()
-  check("endpoint choices = Token Factory + MKP only", JSON.stringify(f.endpoints) === JSON.stringify([TOKEN, MKP]), f.endpoints.join(" , "))
+  check("providers = Token Factory, MKP, OpenRouter, Custom", JSON.stringify(f.providers) === JSON.stringify(["token-factory", "mkp", "openrouter", "custom"]), f.providers.join(", "))
   check("default max steps shown = 40", f.maxSteps === "40", f.maxSteps)
   check("model + save locked before connection check", f.modelDisabled && f.saveDisabled)
+  check("custom endpoint field hidden for FPT", !f.customVisible)
   f = await testConn()
   check("check with empty key refused", /Nhập API key/.test(f.conn) && f.saveDisabled, f.conn)
-  await setForm(TOKEN, "sk-invalid-123")
+  await setForm("token-factory", "sk-invalid-123")
   f = await testConn()
   check("Token Factory: bad key → rejected", /không hợp lệ/.test(f.conn) && f.saveDisabled && f.modelDisabled, f.conn)
-  await setForm(MKP, "sk-invalid-123")
+  await setForm("mkp", "sk-invalid-123")
   f = await testConn()
   check("MKP: bad key → rejected", /không hợp lệ/.test(f.conn) && f.saveDisabled && f.modelDisabled, f.conn)
+  await setForm("openrouter", "sk-or-v1-invalid")
+  f = await testConn()
+  check("OpenRouter: key placeholder", f.keyPlaceholder.startsWith("sk-or-v1"), f.keyPlaceholder)
+  check("OpenRouter: bad key → rejected (via /key, /models ignores keys)", /không hợp lệ/.test(f.conn) && f.saveDisabled && f.modelDisabled, f.conn)
+  check("nothing saved while unverified", (await stored()) === undefined)
+
+  // Custom provider against the local mock API.
+  await setValue("provider", "custom", "change")
+  f = await form()
+  check("Custom: endpoint field + 'key optional' shown", f.customVisible && f.keyOptionalVisible)
+  await setValue("customEndpoint", "http://evil.example/v1")
+  f = await testConn()
+  check("Custom: plain-http remote endpoint refused", /https/.test(f.conn) && f.saveDisabled, f.conn)
+  await setValue("customEndpoint", "https://user:pw@example.com/v1")
+  f = await testConn()
+  check("Custom: credentials in URL refused", /đăng nhập/.test(f.conn) && f.saveDisabled, f.conn)
+  await setValue("customEndpoint", `${base}/mock/v1`)
+  await setValue("apiKey", "bad-key")
+  f = await testConn()
+  check("Custom: bad key → rejected", /không hợp lệ/.test(f.conn) && f.saveDisabled, f.conn)
+  await setValue("apiKey", "good-key")
+  f = await testConn()
+  check("Custom: good key → models listed", /thành công/.test(f.conn) && f.models === 2 && f.model === "mock-model", `${f.conn} / ${f.model}`)
+  let st = await save()
   check(
-    "nothing saved while unverified",
-    (await panel.evaluate(async () => (await chrome.storage.local.get("settings")).settings)) === undefined,
+    "Custom: saved provider, normalized endpoint, own key",
+    st?.provider === "custom" && st?.customEndpoint === `${base}/mock/v1/chat/completions` && st?.keys?.custom === "good-key" && st?.model === "mock-model" && st?.modelVision === false,
+    JSON.stringify({ ...st, keys: Object.keys(st?.keys ?? {}) }),
   )
+  // Custom server without /models, no key: type the model ID by hand.
+  await openSettings()
+  await setValue("customEndpoint", `${base}/nomodels/v1`)
+  await setValue("apiKey", "")
+  f = await testConn()
+  check("Custom without /models → asks for a model ID", f.manualVisible && /model ID/.test(f.conn) && f.saveDisabled, f.conn)
+  await setValue("modelManual", "wrong-model")
+  f = await testConn()
+  check("Custom manual: unknown model rejected", /HTTP 400/.test(f.conn) && f.saveDisabled, f.conn)
+  await setValue("modelManual", "my-model")
+  f = await testConn()
+  check("Custom manual: real model accepted", /thành công/.test(f.conn) && !f.saveDisabled, f.conn)
+  st = await save()
+  check("Custom manual: saved", st?.manualModel === true && st?.model === "my-model" && st?.keys?.custom === "", JSON.stringify({ ...st, keys: Object.keys(st?.keys ?? {}) }))
+  // Put the mock (with /models) back for the agent run further down.
+  await openSettings()
+  f = await form()
+  check("reopen Custom manual: re-verified with the typed model", /model my-model/.test(f.conn) && f.manualVisible, f.conn)
+  await setValue("customEndpoint", `${base}/mock/v1`)
+  await setValue("apiKey", "good-key")
+  await testConn()
+  st = await save()
+  check("Custom: switched back to list mode", st?.manualModel === false && st?.model === "mock-model")
+
   if (apiKey) {
-    await setForm(TOKEN, apiKey)
+    await openSettings()
+    await setForm("token-factory", apiKey)
     f = await testConn()
     check("Token Factory: good key → connected, models listed", /thành công/.test(f.conn) && !f.modelDisabled && f.models > 3, `${f.conn} (${f.models})`)
     check("preferred model preselected", f.model === "Qwen3.8-27B", f.model)
     check("save enabled after successful check", !f.saveDisabled)
-    await panel.evaluate(() => (document.getElementById("apiKey").value += "x", document.getElementById("apiKey").dispatchEvent(new Event("input"))))
+    await setValue("apiKey", apiKey + "x")
     f = await form()
     check("editing the key re-locks model + save", f.modelDisabled && f.saveDisabled)
-    await setForm(TOKEN, apiKey)
+    await setValue("apiKey", apiKey)
     await testConn()
     await panel.evaluate(() => (document.getElementById("maxSteps").value = "999"))
-    await panel.click("#saveSettings")
-    await new Promise((r) => setTimeout(r, 300))
-    const st = await panel.evaluate(async () => (await chrome.storage.local.get("settings")).settings)
-    check("saved endpoint/model/key", st?.endpoint === TOKEN && st?.model === "Qwen3.8-27B" && st?.keys?.[TOKEN] === apiKey, JSON.stringify({ ...st, apiKey: "…", keys: Object.keys(st?.keys ?? {}) }))
+    st = await save()
+    check("saved provider/model/key", st?.provider === "token-factory" && st?.model === "Qwen3.8-27B" && st?.keys?.["token-factory"] === apiKey && st?.keys?.custom === "good-key", JSON.stringify({ ...st, keys: Object.keys(st?.keys ?? {}) }))
     check("max steps clamped to 200 on save", st?.maxSteps === 200, String(st?.maxSteps))
-    // Reopen: switching provider shows that provider's own (empty) key, switching back restores it.
-    await panel.evaluate(() => (document.getElementById("settings").hidden = true))
-    await panel.click("#openSettings")
-    await panel.waitForFunction(() => /thành công|Không kết nối/.test(document.getElementById("connStatus").textContent), { timeout: 30000 })
+    await openSettings()
     f = await form()
     check("reopen re-checks saved key automatically", /thành công/.test(f.conn) && f.model === "Qwen3.8-27B", f.conn)
-    await panel.evaluate((u) => { const e = document.getElementById("endpoint"); e.value = u; e.dispatchEvent(new Event("change")) }, MKP)
+    await setValue("provider", "mkp", "change")
     f = await form()
     check("switch to MKP: key separate, locked again", f.key === "" && f.modelDisabled && f.saveDisabled)
-    await panel.evaluate((u) => { const e = document.getElementById("endpoint"); e.value = u; e.dispatchEvent(new Event("change")) }, TOKEN)
+    await setValue("provider", "custom", "change")
+    f = await form()
+    check("switch to Custom: its own key restored", f.key === "good-key" && f.customVisible)
+    await setValue("provider", "token-factory", "change")
     f = await form()
     check("switch back: Token Factory key restored", f.key === apiKey)
-    await panel.evaluate(async () => {
+    await panel.evaluate(() => (document.getElementById("settings").hidden = true))
+    // Back to the mock for the agent run below.
+    await panel.evaluate(async (ep) => {
       const { settings } = await chrome.storage.local.get("settings")
-      await chrome.storage.local.set({ settings: { ...settings, maxSteps: 40 } })
-      document.getElementById("settings").hidden = true
-    })
+      await chrome.storage.local.set({ settings: { ...settings, provider: "custom", customEndpoint: ep, model: "mock-model", modelVision: false, maxSteps: 40 } })
+    }, `${base}/mock/v1/chat/completions`)
   }
+
+  // Old (pre-provider) settings format migrates: keys by endpoint URL → keys by provider id.
+  const migrated = await panel.evaluate(async () => {
+    document.getElementById("settings").hidden = true
+    await new Promise((r) => setTimeout(r, 700)) // let the post-save auto-hide timer fire first
+    const { settings } = await chrome.storage.local.get("settings")
+    await chrome.storage.local.set({ settings: { endpoint: "https://mkp-api.fptcloud.com/v1/chat/completions", keys: { "https://mkp-api.fptcloud.com/v1/chat/completions": "old-mkp-key" }, model: "Qwen3.8-27B" } })
+    document.getElementById("openSettings").click()
+    await new Promise((r) => setTimeout(r, 50))
+    const r = { provider: document.getElementById("provider").value, key: document.getElementById("apiKey").value }
+    document.getElementById("settings").hidden = true
+    await chrome.storage.local.set({ settings })
+    return r
+  })
+  check("old settings migrate to provider + per-provider key", migrated.provider === "mkp" && migrated.key === "old-mkp-key", JSON.stringify(migrated))
 
   const testTabId = await panel.evaluate(async (url) => {
     const [t] = await chrome.tabs.query({ url })
@@ -151,6 +265,18 @@ try {
     chrome.tabs.query = (q) => (q?.active && q?.currentWindow ? chrome.tabs.get(t.id).then((x) => [x]) : orig(q))
     return t.id
   }, pageUrl)
+
+  // ---------------------------------------------------------------- agent turn through the Custom provider (mock API)
+  await panel.evaluate(() => (document.getElementById("settings").hidden = true))
+  await panel.type("#input", "hello mock")
+  await panel.keyboard.press("Enter")
+  await panel.waitForFunction(() => !document.getElementById("send").hidden, { timeout: 30000 })
+  const mockAnswer = await panel.evaluate(() => [...document.querySelectorAll("#logs main:not([hidden]) .msg.assistant")].map((e) => e.innerText).join(" | "))
+  check("Custom provider: agent answer comes from the custom endpoint", mockAnswer.includes("MOCK_OK"), mockAnswer)
+  const call = mockCalls.at(-1)
+  check("Custom provider: right model, key and tools sent", call?.model === "mock-model" && call?.auth === "Bearer good-key" && call?.tools > 5, JSON.stringify(call))
+  check("Custom provider: no OpenRouter header leaked", call?.title === undefined)
+  await panel.click("#clearChat")
 
   // ---------------------------------------------------------------- browser.js primitives
   const r = await panel.evaluate(async (tabId) => {
@@ -299,6 +425,9 @@ try {
       if (model) Object.assign(settings, { model, modelVision: !/cyberops/i.test(model) })
       await chrome.storage.local.set({ settings })
     }, apiKey, llmModel)
+    // Session 1 owns the test tab (it ran the mock turn); other sessions would rightly open their own tab.
+    await panel.click("#sessionList .chip:first-child .name")
+    await panel.click("#clearChat")
     await page.reload()
     await page.evaluate(() => { pw.value = ""; otp.value = "" })
     await panel.type("#input", "Trên trang này: nhập tên 'Minh' vào ô Họ tên, chọn thành phố TP.HCM, bấm nút 'Bấm vào tôi', click vào ô vuông màu đỏ trong canvas, rồi kéo hộp xanh 'Kéo tôi' thả vào ô 'Thả vào đây'. Xong thì báo lại kết quả.")

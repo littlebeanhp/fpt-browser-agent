@@ -22,10 +22,14 @@
 
     <section id="settings" hidden>
       <h2>Cài đặt</h2>
-      <label>1. Endpoint
-        <select id="endpoint"></select>
+      <label>1. Provider
+        <select id="provider"></select>
       </label>
-      <label>2. API key
+      <label id="customRow" hidden>Endpoint (OpenAI-compatible)
+        <input id="customEndpoint" type="url" spellcheck="false" placeholder="https://api.example.com/v1" />
+        <small class="muted">Base URL …/v1 hoặc đầy đủ …/chat/completions. Bắt buộc https:// (http chỉ cho localhost).</small>
+      </label>
+      <label>2. API key <span id="keyOptional" class="muted" hidden>(bỏ trống nếu server không cần)</span>
         <div class="row">
           <input id="apiKey" type="password" spellcheck="false" autocomplete="off" placeholder="sk-…" />
           <button id="testConn" class="small" type="button">Kiểm tra kết nối</button>
@@ -33,7 +37,9 @@
       </label>
       <div id="connStatus" class="muted"></div>
       <label>3. Model
+        <input id="modelFilter" type="search" spellcheck="false" placeholder="Lọc model…" hidden />
         <select id="model" disabled></select>
+        <input id="modelManual" type="text" spellcheck="false" placeholder="Nhập model ID (server không có /models)" hidden />
       </label>
       <label class="check"><input id="vision" type="checkbox" /> Gửi ảnh chụp màn hình cho model (cần model image+text)</label>
       <label class="check"><input id="autoScreenshot" type="checkbox" /> Tự chụp màn hình sau mỗi thao tác</label>

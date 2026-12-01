@@ -1,9 +1,11 @@
-import { Agent, ENDPOINTS, isKnownEndpoint, modelsUrl } from "./agent.js"
+import { Agent, PROVIDERS, providerById, modelsUrl, toChatUrl, endpointProblem, extraHeaders } from "./agent.js"
 
 const $ = (id) => document.getElementById(id)
 const DEFAULT_MAX_STEPS = 40
 const FALLBACK = {
-  endpoint: ENDPOINTS[0].url,
+  provider: PROVIDERS[0].id,
+  endpoint: PROVIDERS[0].url,
+  customEndpoint: "",
   apiKey: "",
   model: "Qwen3.8-27B",
   vision: true,
@@ -19,15 +21,24 @@ const DEFAULTS = await import("./config.js")
   .catch(() => FALLBACK)
 
 /**
- * Stored settings + defaults. The endpoint is always one of ENDPOINTS; each endpoint keeps its own key
- * (settings.keys[url]) so switching provider in ⚙ doesn't lose the other key.
+ * Stored settings + defaults. Each provider keeps its own key (settings.keys[providerId]) so switching provider
+ * in ⚙ doesn't lose the others. Older versions stored keys by endpoint URL: those are migrated here.
  */
 async function getRawSettings() {
   const { settings } = await chrome.storage.local.get("settings")
   const s = { ...DEFAULTS, ...(settings ?? {}) }
-  if (!isKnownEndpoint(s.endpoint)) s.endpoint = ENDPOINTS[0].url
-  s.keys = { ...(s.keys ?? {}) }
-  s.apiKey = s.keys[s.endpoint] ?? (settings?.endpoint === s.endpoint ? settings?.apiKey : "") ?? ""
+  const keys = {}
+  for (const [k, v] of Object.entries(s.keys ?? {})) keys[PROVIDERS.find((p) => p.url && p.url === k)?.id ?? k] = v
+  if (settings && !settings.provider) {
+    // Pre-provider settings: infer the provider from the saved endpoint (not from config.js defaults), keep its key.
+    s.provider = PROVIDERS.find((p) => p.url && p.url === settings.endpoint)?.id ?? s.provider
+    if (settings.apiKey && keys[s.provider] === undefined) keys[s.provider] = settings.apiKey
+  }
+  if (!providerById(s.provider)) s.provider = PROVIDERS[0].id
+  const p = providerById(s.provider)
+  s.endpoint = p.id === "custom" ? toChatUrl(s.customEndpoint) : p.url
+  s.keys = keys
+  s.apiKey = keys[p.id] ?? ""
   const n = Number(s.maxSteps)
   s.maxSteps = Number.isFinite(n) ? Math.max(5, Math.min(200, Math.round(n))) : DEFAULT_MAX_STEPS
   return s
@@ -324,20 +335,28 @@ chrome.tabs.onActivated.addListener(({ tabId, windowId }) => {
 chrome.tabs.onRemoved.addListener(() => sessions.forEach((s) => s.refreshTitle()))
 
 // ---------------------------------------------------------------------------------------------------------------
-// Settings: 1. pick an endpoint → 2. enter the key → "Kiểm tra kết nối" → 3. pick a model → Lưu.
-// Model and Lưu stay disabled until the (endpoint, key) pair in the form has passed the connection check.
+// Settings: 1. provider (+ endpoint for Custom) → 2. key → "Kiểm tra kết nối" → 3. model → Lưu.
+// Model and Lưu stay disabled until exactly what is in the form has passed the connection check.
 
 // id -> true/false: whether the model accepts images (from /models metadata).
 const modelVision = new Map()
-const NOT_CHAT = /embed|rerank|tts|vits|e5-large/i
-const PREFERRED_MODEL = "Qwen3.8-27B"
+const NOT_CHAT = /embed|rerank|tts|vits|e5-large|whisper|dall-e|tts-|moderation/i
 
 let saved // raw settings as last loaded into the form
-let verified = null // { endpoint, apiKey } that last passed the check
+let verified = null // form snapshot that last passed the check
+let manualModel = false // Custom server without /models: model ID typed by hand
 
-for (const e of ENDPOINTS) $("endpoint").append(new Option(e.label, e.url))
+for (const p of PROVIDERS) $("provider").append(new Option(p.label, p.id))
 
-const formPair = () => ({ endpoint: $("endpoint").value, apiKey: $("apiKey").value.trim() })
+const provider = () => providerById($("provider").value) ?? PROVIDERS[0]
+
+function formState() {
+  const p = provider()
+  const endpoint = p.id === "custom" ? toChatUrl($("customEndpoint").value) : p.url
+  return { provider: p.id, endpoint, apiKey: $("apiKey").value.trim(), manual: manualModel ? $("modelManual").value.trim() : "" }
+}
+const sameForm = (a, b) => !!a && !!b && a.provider === b.provider && a.endpoint === b.endpoint && a.apiKey === b.apiKey && a.manual === b.manual
+const chosenModel = () => (manualModel ? $("modelManual").value.trim() : $("model").value)
 
 function setConn(text, kind = "") {
   $("connStatus").textContent = text
@@ -345,25 +364,41 @@ function setConn(text, kind = "") {
 }
 
 function updateFormState() {
-  const f = formPair()
-  const ok = !!verified && verified.endpoint === f.endpoint && verified.apiKey === f.apiKey
-  $("model").disabled = !ok
-  $("saveSettings").disabled = !ok || !$("model").value
+  const ok = sameForm(verified, formState())
+  $("model").disabled = !ok || manualModel
+  $("modelFilter").disabled = !ok
+  $("saveSettings").disabled = !ok || !chosenModel()
+}
+
+function showProviderFields() {
+  const p = provider()
+  $("customRow").hidden = p.id !== "custom"
+  $("keyOptional").hidden = p.keyRequired
+  $("apiKey").placeholder = p.id === "openrouter" ? "sk-or-v1-…" : "sk-…"
+}
+
+function setManual(on) {
+  manualModel = on
+  $("modelManual").hidden = !on
+  $("model").hidden = on
+  $("modelFilter").hidden = on || $("model").options.length < 15
 }
 
 function invalidate(msg) {
-  if (verified) verified = null
+  verified = null
   $("model").innerHTML = ""
+  $("modelFilter").value = ""
+  $("modelFilter").hidden = true
   setConn(msg)
   updateFormState()
 }
 
-function fillModels(data, keep) {
+function fillModels(data, keep, p) {
   const sel = $("model")
   const chat = data.filter((m) => m?.id && !NOT_CHAT.test(m.id))
   const withTools = chat.filter((m) => !m.supported_parameters || m.supported_parameters.includes("tools"))
-  // Some models (e.g. *-cyberops) still return tool_calls even though /models doesn't list "tools".
-  const others = chat.filter((m) => !withTools.includes(m))
+  // Some FPT models (e.g. *-cyberops) still return tool_calls though /models doesn't list "tools".
+  const others = p.toolsOnly ? [] : chat.filter((m) => !withTools.includes(m))
   sel.innerHTML = ""
   for (const [label, list] of [["Hỗ trợ tool", withTools], ["Không khai báo tool (có thể vẫn chạy)", others]]) {
     if (!list.length) continue
@@ -377,38 +412,73 @@ function fillModels(data, keep) {
     sel.append(group)
   }
   const ids = [...sel.options].map((o) => o.value)
-  // Keep the saved model if this endpoint has it; otherwise a sensible default, never an unavailable model.
-  sel.value = [keep, PREFERRED_MODEL, withTools[0]?.id, ids[0]].find((id) => id && ids.includes(id)) ?? ""
-  return chat.length
+  // Keep the saved model if this provider has it; otherwise a sensible default, never an unavailable model.
+  sel.value = [keep, p.preferred, withTools[0]?.id, ids[0]].find((id) => id && ids.includes(id)) ?? ""
+  return ids.length
 }
 
+const authHeaders = (apiKey, endpoint) => ({
+  ...(apiKey ? { Authorization: `Bearer ${apiKey}` } : {}),
+  ...extraHeaders(endpoint),
+})
+
 async function testConnection(keep) {
-  const { endpoint, apiKey } = formPair()
+  const form = formState()
+  const p = providerById(form.provider)
   verified = null
-  $("model").innerHTML = ""
   updateFormState()
-  // Both providers list models without a key, so an empty key would "pass": require one.
-  if (!apiKey) return setConn("Nhập API key trước.", "bad")
+  if (p.id === "custom") {
+    const bad = form.endpoint ? endpointProblem(form.endpoint) : "Nhập endpoint trước."
+    if (bad) return setConn(bad, "bad")
+  }
+  // Every provider lists models without a key, so an empty key would "pass": require one where needed.
+  if (p.keyRequired && !form.apiKey) return setConn("Nhập API key trước.", "bad")
   setConn("Đang kiểm tra…")
   $("testConn").disabled = true
+  const timeout = () => AbortSignal.timeout(20000)
   try {
-    const res = await fetch(modelsUrl(endpoint), {
-      headers: { Authorization: `Bearer ${apiKey}` },
-      signal: AbortSignal.timeout(20000),
-    })
-    if (res.status === 401 || res.status === 403) throw new Error("API key không hợp lệ cho endpoint này")
-    if (!res.ok) throw new Error(`HTTP ${res.status}`)
-    const json = await res.json().catch(() => ({}))
-    if (!Array.isArray(json.data)) throw new Error("phản hồi /models không hợp lệ")
-    // The form may have changed while we waited.
-    const now = formPair()
-    if (now.endpoint !== endpoint || now.apiKey !== apiKey) return
-    const n = fillModels(json.data, keep)
-    if (!n) throw new Error("endpoint không có model chat nào")
-    verified = { endpoint, apiKey }
-    setConn(`✓ Kết nối thành công · ${n} model · 👁 = xem được ảnh`, "good")
+    // 1. The key itself (OpenRouter's /models ignores keys; its /key endpoint doesn't).
+    if (p.keyCheckUrl) {
+      const r = await fetch(p.keyCheckUrl, { headers: authHeaders(form.apiKey, form.endpoint), signal: timeout() })
+      if (r.status === 401 || r.status === 403) throw new Error("API key không hợp lệ")
+      if (!r.ok) throw new Error(`kiểm tra key: HTTP ${r.status}`)
+    }
+    let count
+    if (form.manual) {
+      // 2b. Custom server without /models: one tiny real request with the typed model ID.
+      const r = await fetch(form.endpoint, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", ...authHeaders(form.apiKey, form.endpoint) },
+        body: JSON.stringify({ model: form.manual, messages: [{ role: "user", content: "ping" }], max_tokens: 1 }),
+        signal: timeout(),
+      })
+      if (r.status === 401 || r.status === 403) throw new Error("API key không hợp lệ")
+      if (!r.ok) throw new Error(`HTTP ${r.status}: ${(await r.text().catch(() => "")).slice(0, 160)}`)
+      count = 1
+    } else {
+      // 2a. The model list (also validates the key on FPT, which answer 401 to a bad key).
+      const r = await fetch(modelsUrl(form.endpoint), { headers: authHeaders(form.apiKey, form.endpoint), signal: timeout() })
+      if (r.status === 401 || r.status === 403) throw new Error("API key không hợp lệ cho endpoint này")
+      if (!r.ok) {
+        if (p.id === "custom") {
+          setManual(true)
+          throw new Error(`server không có /models (HTTP ${r.status}). Nhập model ID bên dưới rồi bấm Kiểm tra kết nối lại.`)
+        }
+        throw new Error(`HTTP ${r.status}`)
+      }
+      const json = await r.json().catch(() => ({}))
+      if (!Array.isArray(json.data)) throw new Error("phản hồi /models không hợp lệ")
+      if (!sameForm(formState(), form)) return // the form changed while we waited
+      setManual(false)
+      count = fillModels(json.data, keep, p)
+      if (!count) throw new Error("không có model chat nào hỗ trợ tool")
+      $("modelFilter").hidden = count < 15
+    }
+    if (!sameForm(formState(), form)) return
+    verified = form
+    setConn(form.manual ? `✓ Kết nối thành công · model ${form.manual}` : `✓ Kết nối thành công · ${count} model · 👁 = xem được ảnh`, "good")
   } catch (e) {
-    $("model").innerHTML = ""
+    if (!manualModel) $("model").innerHTML = ""
     setConn(`✕ Không kết nối được: ${e?.name === "TimeoutError" ? "quá thời gian (20s)" : e?.message ?? e}`, "bad")
   } finally {
     $("testConn").disabled = false
@@ -418,14 +488,20 @@ async function testConnection(keep) {
 
 async function fillSettings() {
   saved = await getRawSettings()
-  $("endpoint").value = saved.endpoint
+  $("provider").value = saved.provider
+  $("customEndpoint").value = saved.customEndpoint ?? ""
   $("apiKey").value = saved.apiKey
   $("vision").checked = saved.vision
   $("autoScreenshot").checked = saved.autoScreenshot
   $("maxSteps").value = saved.maxSteps
   $("settingsStatus").textContent = ""
-  if (saved.apiKey) await testConnection(saved.model)
-  else invalidate("Chọn endpoint, nhập API key rồi bấm Kiểm tra kết nối.")
+  showProviderFields()
+  setManual(!!saved.manualModel)
+  $("modelManual").value = saved.manualModel ? saved.model : ""
+  const p = provider()
+  const ready = p.id === "custom" ? !!saved.customEndpoint : !!saved.apiKey
+  if (ready) await testConnection(saved.model)
+  else invalidate(p.id === "custom" ? "Nhập endpoint rồi bấm Kiểm tra kết nối." : "Nhập API key rồi bấm Kiểm tra kết nối.")
 }
 
 $("openSettings").addEventListener("click", async () => {
@@ -433,36 +509,67 @@ $("openSettings").addEventListener("click", async () => {
   box.hidden = !box.hidden
   if (!box.hidden) await fillSettings()
 })
-$("endpoint").addEventListener("change", () => {
-  // Each endpoint has its own key.
-  $("apiKey").value = saved?.keys?.[$("endpoint").value] ?? ""
-  invalidate("Bấm Kiểm tra kết nối để tải model của endpoint này.")
+$("provider").addEventListener("change", () => {
+  // Each provider has its own key.
+  $("apiKey").value = saved?.keys?.[$("provider").value] ?? ""
+  showProviderFields()
+  setManual(false)
+  invalidate("Bấm Kiểm tra kết nối để tải model của provider này.")
+})
+$("customEndpoint").addEventListener("input", () => {
+  setManual(false)
+  invalidate("Endpoint đã thay đổi: bấm Kiểm tra kết nối.")
 })
 $("apiKey").addEventListener("input", () => invalidate("Key đã thay đổi: bấm Kiểm tra kết nối."))
-$("apiKey").addEventListener("keydown", (e) => {
-  if (e.key === "Enter") {
-    e.preventDefault()
-    testConnection($("model").value || saved?.model)
-  }
+$("modelManual").addEventListener("input", () => {
+  verified = null
+  setConn("Bấm Kiểm tra kết nối để thử model này.")
+  updateFormState()
 })
+for (const id of ["apiKey", "customEndpoint", "modelManual"]) {
+  $(id).addEventListener("keydown", (e) => {
+    if (e.key === "Enter") {
+      e.preventDefault()
+      testConnection($("model").value || saved?.model)
+    }
+  })
+}
 $("testConn").addEventListener("click", () => testConnection($("model").value || saved?.model))
 $("model").addEventListener("change", updateFormState)
+$("modelFilter").addEventListener("input", () => {
+  const q = $("modelFilter").value.trim().toLowerCase()
+  for (const group of $("model").querySelectorAll("optgroup")) {
+    let any = false
+    for (const o of group.children) {
+      o.hidden = !!q && !o.value.toLowerCase().includes(q)
+      any ||= !o.hidden
+    }
+    group.hidden = !any
+  }
+  const sel = $("model")
+  if (sel.selectedOptions[0]?.hidden) {
+    const first = [...sel.options].find((o) => !o.hidden)
+    if (first) sel.value = first.value
+  }
+  updateFormState()
+})
 
 $("saveSettings").addEventListener("click", async () => {
-  const { endpoint, apiKey } = formPair()
-  if (!verified || verified.endpoint !== endpoint || verified.apiKey !== apiKey || !$("model").value) {
+  const form = formState()
+  const model = chosenModel()
+  if (!sameForm(verified, form) || !model) {
     $("settingsStatus").textContent = "Hãy kiểm tra kết nối thành công trước."
     return
   }
   const n = Math.round(Number($("maxSteps").value))
   const maxSteps = Number.isFinite(n) && n > 0 ? Math.max(5, Math.min(200, n)) : DEFAULT_MAX_STEPS
-  const model = $("model").value
   await saveSettings({
-    endpoint,
-    apiKey,
-    keys: { ...(saved?.keys ?? {}), [endpoint]: apiKey },
+    provider: form.provider,
+    customEndpoint: form.provider === "custom" ? form.endpoint : saved?.customEndpoint ?? "",
+    keys: { ...(saved?.keys ?? {}), [form.provider]: form.apiKey },
     model,
-    modelVision: modelVision.get(model) ?? true,
+    manualModel,
+    modelVision: manualModel ? true : modelVision.get(model) ?? true,
     vision: $("vision").checked,
     autoScreenshot: $("autoScreenshot").checked,
     maxSteps,
@@ -474,9 +581,15 @@ $("saveSettings").addEventListener("click", async () => {
   setTimeout(() => ($("settings").hidden = true), 600)
 })
 
+function configured(s) {
+  const p = providerById(s.provider)
+  return !!s.endpoint && !!s.model && (!!s.apiKey || p?.keyRequired === false)
+}
+
 function showModelStatus(s) {
-  const ep = ENDPOINTS.find((e) => e.url === s.endpoint)?.id ?? "?"
-  const text = s.apiKey ? `${ep} · ${s.model}${s.modelVision === false ? " (chỉ text)" : ""}` : "Chưa cấu hình: mở ⚙"
+  const text = configured(s)
+    ? `${providerById(s.provider)?.label ?? "?"} · ${s.model}${s.modelVision === false ? " (chỉ text)" : ""}`
+    : "Chưa cấu hình: mở ⚙"
   for (const x of sessions) if (!x.agent.running && !x.usage.prompt) x.setStatus(text)
 }
 
@@ -488,7 +601,7 @@ addEventListener("pagehide", () => {
 const s0 = await getSettings()
 newSession()
 showModelStatus(s0)
-if (!s0.apiKey) {
+if (!configured(s0)) {
   $("settings").hidden = false
   await fillSettings()
 }

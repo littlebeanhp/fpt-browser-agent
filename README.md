@@ -2,7 +2,8 @@
 
 Một extension Chrome có agent AI chạy ngay trong side panel. Agent dùng Chrome thật của bạn: nó di chuột, click,
 gõ phím, cuộn và kéo thả như một người dùng, trên các tab và phiên đăng nhập sẵn có. Cách làm giống Claude in
-Chrome. Lõi LLM là [FPT AI Token Factory](https://token-api.fpt.ai) (API tương thích OpenAI).
+Chrome. Lõi LLM mặc định là [FPT AI Token Factory](https://token-api.fpt.ai). Extension cũng chạy với FPT Cloud
+Marketplace (MKP), [OpenRouter](https://openrouter.ai) hoặc bất kỳ API nào tương thích OpenAI.
 
 Cách điều khiển trình duyệt lấy ý tưởng từ [anomalyco/browse](https://github.com/anomalyco/browse) (MIT): input
 được gửi qua `chrome.debugger` / Chrome DevTools Protocol, nên mọi sự kiện đều là sự kiện thật (`isTrusted = true`).
@@ -15,22 +16,34 @@ trong extension.
 2. Bấm **Load unpacked** rồi chọn thư mục này (`fpt-browser-agent/`).
 3. Bấm icon cam trên thanh công cụ (hoặc nhấn `Ctrl+Shift+E`) để mở side panel.
 4. Lần đầu mở, ⚙ Cài đặt tự hiện ra:
-   1. **Endpoint:** chọn *FPT AI Token Factory* (`https://token-api.fpt.ai/v1/chat/completions`) hoặc *FPT Cloud
-      Marketplace – MKP* (`https://mkp-api.fptcloud.com/v1`).
-   2. **API key:** nhập key rồi bấm **Kiểm tra kết nối**. Key sai sẽ báo "không hợp lệ".
-   3. **Model:** chỉ chọn được sau khi kiểm tra kết nối thành công. Mặc định là `Qwen3.8-27B` nếu endpoint có model
-      này. Nút **Lưu** cũng chỉ bật sau khi kiểm tra thành công.
+   1. **Provider:**
 
-   Mỗi endpoint có key riêng, nên đổi qua lại không mất key của bên kia. Key chỉ được lưu trong
+      | Provider | Endpoint | Ghi chú |
+      |---|---|---|
+      | FPT AI Token Factory | `https://token-api.fpt.ai/v1` | Mặc định |
+      | FPT Cloud Marketplace (MKP) | `https://mkp-api.fptcloud.com/v1` | Key riêng, khác key Token Factory |
+      | OpenRouter | `https://openrouter.ai/api/v1` | Key `sk-or-v1-…`, chỉ hiện model hỗ trợ tool |
+      | Custom | Bạn tự nhập | API tương thích OpenAI. Bắt buộc `https://`, riêng `localhost` được dùng `http://` (vd Ollama, LM Studio, vLLM). Key có thể bỏ trống |
+
+   2. **API key:** nhập key rồi bấm **Kiểm tra kết nối**. Key sai sẽ báo "không hợp lệ".
+   3. **Model:** chỉ chọn được sau khi kiểm tra kết nối thành công. Khi danh sách dài (OpenRouter có hơn 400 model),
+      ô **Lọc model** sẽ hiện ra. Với Custom server không có `/models`, bạn nhập model ID bằng tay, và extension gửi
+      thử một request nhỏ để xác nhận. Nút **Lưu** chỉ bật sau khi kiểm tra thành công.
+
+   Mỗi provider có key riêng, nên đổi qua lại không mất key của bên kia. Key chỉ được lưu trong
    `chrome.storage.local` của máy bạn, không nằm trong file nào của extension. Số bước tối đa mặc định là 40
    (giới hạn 5–200).
 
-Endpoint và model mặc định lấy từ `config.js` (tuỳ chọn, copy từ `config.example.js`). Extension không bao giờ đọc
+Provider và model mặc định lấy từ `config.js` (tuỳ chọn, copy từ `config.example.js`). Extension không bao giờ đọc
 API key từ `config.js`, nên gói hay chia sẻ thư mục này không làm lộ key.
 
 ## Bảo mật
 
-- Key chỉ được gửi tới 2 endpoint HTTPS cố định (Token Factory, MKP). Không nhập được endpoint tuỳ ý.
+- Key chỉ được gửi tới endpoint của provider đã chọn và qua HTTPS. Endpoint Custom phải là `https://` (riêng
+  localhost được dùng `http://`), không được chứa user/mật khẩu hay `?query`. Mỗi provider có key riêng, nên key của
+  provider này không bao giờ bị gửi sang provider khác.
+- Key được xác thực trước khi lưu. Với OpenRouter, extension kiểm tra qua `/api/v1/key`, vì `/models` của OpenRouter
+  không kiểm tra key.
 - Agent chỉ được mở URL `http(s)`. Các dạng `javascript:`, `data:`, `file:`, `chrome://`, `chrome-extension://`
   đều bị chặn.
 - Agent không được gõ hay dán vào ô mật khẩu, ô OTP/2FA hay ô thông tin thẻ, và giá trị của các ô này bị ẩn khi
