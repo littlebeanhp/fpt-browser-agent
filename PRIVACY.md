@@ -61,7 +61,7 @@ only for a server on your own computer, `localhost`).
 
 ## Contact
 
-Questions about this policy: `<YOUR CONTACT EMAIL>`
+Questions about this policy: open an issue at https://github.com/littlebeanhp/fpt-browser-agent/issues
 
 ---
 
@@ -128,4 +128,4 @@ server chạy trên chính máy bạn, `localhost`).
 
 ## Liên hệ
 
-Câu hỏi về chính sách này: `<EMAIL LIÊN HỆ CỦA BẠN>`
+Câu hỏi về chính sách này: tạo issue tại https://github.com/littlebeanhp/fpt-browser-agent/issues
