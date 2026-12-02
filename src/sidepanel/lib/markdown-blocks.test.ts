@@ -39,8 +39,8 @@ describe("parseMarkdown", () => {
   })
 
   it("tables, fences, rules, paragraphs with line breaks", () => {
-    const b = parseMarkdown("| A | B |\n|---|:-:|\n| 1 | 2 |\n\n```js\nx = 1\n\n# not a heading\n```\n---\nline1\nline2")
-    expect(b[0]).toEqual({ t: "table", head: ["A", "B"], rows: [["1", "2"]] })
+    const b = parseMarkdown("| A | B | C | D |\n|---|:-:|--:|:--|\n| 1 | 2 | 3 |\n\n```js\nx = 1\n\n# not a heading\n```\n---\nline1\nline2")
+    expect(b[0]).toEqual({ t: "table", head: ["A", "B", "C", "D"], align: [undefined, "center", "right", "left"], rows: [["1", "2", "3"]] })
     expect(b[1]).toEqual({ t: "code", text: "x = 1\n\n# not a heading" })
     expect(b[2]).toEqual({ t: "hr" })
     expect(b[3]).toEqual({ t: "p", lines: ["line1", "line2"] })

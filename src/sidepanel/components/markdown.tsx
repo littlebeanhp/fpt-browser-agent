@@ -7,7 +7,7 @@ const INLINE =
   /(`[^`]+`)|(\*\*[^*]+\*\*|__[^_]+__)|\[([^\]]+)\]\((https?:\/\/[^)\s]+)\)|(https?:\/\/[^\s<)]*[^\s<).,;:!?'"])|(?<![\w*])\*(?![\s*])([^*\n]+?)\*(?![\w*])|~~([^~]+)~~/g
 
 /** A labelled link also shows its host: model text (possibly steered by a page) can't disguise the target. */
-function link(href: string, text: string, key: number) {
+export function link(href: string, text: string, key: number) {
   let host = ""
   try {
     host = new URL(href).host
@@ -22,7 +22,7 @@ function link(href: string, text: string, key: number) {
   )
 }
 
-function inline(text: string): ReactNode[] {
+export function inline(text: string): ReactNode[] {
   const out: ReactNode[] = []
   let last = 0
   let k = 0
@@ -66,8 +66,8 @@ function block(b: Block, key: number): ReactNode {
       return (
         <div key={key} className="md-table">
           <table>
-            <thead><tr>{b.head.map((c, i) => <th key={i}>{inline(c)}</th>)}</tr></thead>
-            <tbody>{b.rows.map((r, i) => <tr key={i}>{b.head.map((_, j) => <td key={j}>{inline(r[j] ?? "")}</td>)}</tr>)}</tbody>
+            <thead><tr>{b.head.map((c, i) => <th key={i} style={{ textAlign: b.align[i] }}>{inline(c)}</th>)}</tr></thead>
+            <tbody>{b.rows.map((r, i) => <tr key={i}>{b.head.map((_, j) => <td key={j} style={{ textAlign: b.align[j] }}>{inline(r[j] ?? "")}</td>)}</tr>)}</tbody>
           </table>
         </div>
       )

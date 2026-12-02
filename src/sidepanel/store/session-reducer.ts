@@ -1,5 +1,7 @@
-// Pure reducer: agent events → the conversation a session shows.
-import type { AgentEvent } from "@/agent/agent"
+// Pure reducer: AG-UI events from the agent → the conversation a session shows.
+import { EventType, imageOf, textOf as resultText, type AgentEvent, type ResultMeta, type RunEnd, type StepMeta, type TextMeta, type TokenUsage } from "@/agent/agui"
+import { RENDER_UI } from "@/agent/tool-schemas"
+import { parseUiSpec, type UiSpec } from "@/shared/ui-spec"
 import { t, type Text } from "@/shared/i18n"
 import type { Shot } from "@/browser/screenshot"
 
@@ -13,6 +15,7 @@ export type Item =
   | { kind: "user" | "assistant" | "error"; id: string; text: string }
   | { kind: "notice"; id: string; text: Text }
   | { kind: "activity"; id: string; steps: Step[]; done: boolean }
+  | { kind: "ui"; id: string; spec: UiSpec }
 
 export type Phase = "idle" | "thinking" | "acting"
 
@@ -26,13 +29,15 @@ export interface SessionView {
   maxSteps: number
   usage: { prompt: number; completion: number }
   tab?: { id: number; title: string; url: string }
+  /** Tool calls whose arguments are still arriving, by AG-UI toolCallId. */
+  calls: Record<string, { name: string; args: string }>
 }
 
 let uid = 0
 const nextId = () => `i${++uid}`
 
 export function emptySession(n: number, color: string): SessionView {
-  return { n, color, items: [], running: false, phase: "idle", step: 0, maxSteps: 0, usage: { prompt: 0, completion: 0 } }
+  return { n, color, items: [], running: false, phase: "idle", step: 0, maxSteps: 0, usage: { prompt: 0, completion: 0 }, calls: {} }
 }
 
 /** The open activity group of the current turn (created on demand). */
@@ -54,44 +59,86 @@ export function addUserMessage(s: SessionView, text: string): SessionView {
   return { ...s, items: [...closeActivity(s.items), { kind: "user", id: nextId(), text }], running: true, phase: "thinking", step: 0 }
 }
 
+/** Arguments of a tool call as the stream delivered them (AG-UI sends them as JSON text). */
+function argsOf(json: string): Record<string, unknown> {
+  try {
+    const v = JSON.parse(json || "{}")
+    return v && typeof v === "object" && !Array.isArray(v) ? v : {}
+  } catch {
+    return {}
+  }
+}
+
+const setStep = (s: SessionView, id: string, f: (st: Step) => Step): SessionView => ({
+  ...s,
+  items: s.items.map((it) => (it.kind === "activity" ? { ...it, steps: it.steps.map((st) => (st.id === id ? f(st) : st)) } : it)),
+})
+
+/** One AG-UI event → the session view. Text and tool arguments may arrive in several deltas. */
 export function reduce(s: SessionView, ev: AgentEvent): SessionView {
   switch (ev.type) {
-    case "thinking":
-      return { ...s, running: true, phase: "thinking", step: ev.step, maxSteps: ev.maxSteps }
-    case "note":
-      return { ...s, items: withActivity(s.items, (steps) => [...steps, { kind: "note", id: nextId(), text: ev.text }]) }
-    case "answer":
-      return { ...s, items: [...closeActivity(s.items), { kind: "assistant", id: nextId(), text: ev.text }] }
-    case "error":
-      return { ...s, items: [...closeActivity(s.items), { kind: "error", id: nextId(), text: ev.text }] }
-    case "stopped":
-      return { ...s, items: [...closeActivity(s.items), { kind: "notice", id: nextId(), text: () => t("notice.stopped") }] }
-    case "limit":
-      return {
-        ...s,
-        items: [...closeActivity(s.items), { kind: "notice", id: nextId(), text: () => t("notice.limit", { n: ev.maxSteps }) }],
+    case EventType.RUN_STARTED:
+      return { ...s, running: true, phase: "thinking", calls: {} }
+    case EventType.STEP_STARTED: {
+      const m = ev.metadata as StepMeta | undefined
+      return { ...s, running: true, phase: "thinking", step: m?.step ?? s.step + 1, maxSteps: m?.maxSteps ?? s.maxSteps }
+    }
+    case EventType.STEP_FINISHED: {
+      const u = (ev.metadata as { usage?: TokenUsage } | undefined)?.usage
+      if (!u) return s
+      return { ...s, usage: { prompt: s.usage.prompt + (u.inputTokens ?? 0), completion: s.usage.completion + (u.outputTokens ?? 0) } }
+    }
+    case EventType.TEXT_MESSAGE_START:
+      if ((ev.metadata as TextMeta | undefined)?.final) {
+        return { ...s, items: [...closeActivity(s.items), { kind: "assistant", id: ev.messageId, text: "" }] }
       }
-    case "usage":
-      return {
-        ...s,
-        usage: { prompt: s.usage.prompt + (ev.usage.prompt_tokens ?? 0), completion: s.usage.completion + (ev.usage.completion_tokens ?? 0) },
+      return { ...s, items: withActivity(s.items, (steps) => [...steps, { kind: "note", id: ev.messageId, text: "" }]) }
+    case EventType.TEXT_MESSAGE_CONTENT: {
+      const add = <T extends { id: string; text: string }>(x: T): T => (x.id === ev.messageId ? { ...x, text: x.text + ev.delta } : x)
+      const items = s.items.map((it) => (it.kind === "assistant" ? add(it) : it))
+      return setStep({ ...s, items }, ev.messageId, (st) => (st.kind === "note" ? add(st) : st))
+    }
+    case EventType.TOOL_CALL_START:
+      return { ...s, calls: { ...s.calls, [ev.toolCallId]: { name: ev.toolCallName, args: "" } } }
+    case EventType.TOOL_CALL_ARGS: {
+      const c = s.calls[ev.toolCallId]
+      return c ? { ...s, calls: { ...s.calls, [ev.toolCallId]: { ...c, args: c.args + ev.delta } } } : s
+    }
+    case EventType.TOOL_CALL_END: {
+      const c = s.calls[ev.toolCallId]
+      if (!c || c.name === RENDER_UI) return s // shown once its result says it was accepted
+      const step: Step = { kind: "tool", id: ev.toolCallId, name: c.name, args: argsOf(c.args), status: "running" }
+      return { ...s, phase: "acting", items: withActivity(s.items, (steps) => [...steps, step]) }
+    }
+    case EventType.TOOL_CALL_RESULT: {
+      const c = s.calls[ev.toolCallId]
+      const { [ev.toolCallId]: _, ...calls } = s.calls
+      const ok = !!(ev.metadata as ResultMeta | undefined)?.ok
+      const text = resultText(ev)
+      if (c?.name === RENDER_UI) {
+        // The panel checks the spec again itself: it is the last line before the user's screen.
+        const spec = ok ? parseUiSpec(argsOf(c.args)) : text
+        if (typeof spec !== "string") return { ...s, calls, items: [...closeActivity(s.items), { kind: "ui", id: ev.toolCallId, spec }] }
+        const step: Step = { kind: "tool", id: ev.toolCallId, name: c.name, args: {}, status: "fail", text: spec }
+        return { ...s, calls, items: withActivity(s.items, (steps) => [...steps, step]) }
       }
-    case "tool":
-      return {
-        ...s,
-        phase: "acting",
-        items: withActivity(s.items, (steps) => [...steps, { kind: "tool", id: ev.id, name: ev.name, args: ev.args, status: "running" }]),
-      }
-    case "tool-done":
-      return {
-        ...s,
-        items: withActivity(s.items, (steps) =>
-          steps.map((st) =>
-            st.kind === "tool" && st.id === ev.id ? { ...st, status: ev.ok ? "ok" : "fail", text: ev.text, image: ev.image } : st,
-          ),
-        ),
-      }
-    case "idle":
-      return { ...s, items: closeActivity(s.items), running: false, phase: "idle" }
+      return setStep({ ...s, calls }, ev.toolCallId, (st) =>
+        st.kind === "tool" ? { ...st, status: ok ? "ok" : "fail", text, image: imageOf(ev) } : st,
+      )
+    }
+    case EventType.RUN_ERROR:
+      return { ...s, items: [...closeActivity(s.items), { kind: "error", id: nextId(), text: ev.message }], running: false, phase: "idle", calls: {} }
+    case EventType.RUN_FINISHED: {
+      const end = ev.result as RunEnd | undefined
+      const notice: Item[] =
+        end?.reason === "stopped"
+          ? [{ kind: "notice", id: nextId(), text: () => t("notice.stopped") }]
+          : end?.reason === "step_limit"
+            ? [{ kind: "notice", id: nextId(), text: () => t("notice.limit", { n: end.maxSteps }) }]
+            : []
+      return { ...s, items: [...closeActivity(s.items), ...notice], running: false, phase: "idle", calls: {} }
+    }
+    default:
+      return s
   }
 }

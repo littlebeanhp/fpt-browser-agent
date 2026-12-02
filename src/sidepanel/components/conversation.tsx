@@ -7,6 +7,7 @@ import { Alert, AlertDescription } from "@/components/ui/alert"
 import type { Item, SessionView } from "@/sidepanel/store/session-reducer"
 import { ActivityGroup } from "@/sidepanel/components/activity-group"
 import { EmptyState } from "@/sidepanel/components/empty-state"
+import { GenerativeUi } from "@/sidepanel/components/generative-ui"
 import { textOf } from "@/shared/i18n"
 import { useI18n } from "@/sidepanel/lib/use-i18n"
 
@@ -42,6 +43,14 @@ function Row({ item }: { item: Item }) {
       )
     case "activity":
       return <ActivityGroup item={item} />
+    case "ui":
+      return (
+        <Message from="assistant">
+          <MessageContent>
+            <GenerativeUi spec={item.spec} />
+          </MessageContent>
+        </Message>
+      )
   }
 }
 

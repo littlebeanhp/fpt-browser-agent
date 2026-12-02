@@ -54,6 +54,13 @@ shadcn mang bảng màu FPT, tự theo sáng/tối của hệ thống (`src/side
 | `src/components/ai-elements/` | AI Elements đã rút gọn: conversation, message, prompt-input, chain-of-thought, suggestion, shimmer — không kéo theo `ai`/streamdown; câu trả lời render bằng Markdown an toàn của dự án |
 | `src/background/` | Mở side panel; gỡ debugger và overlay khi panel đóng |
 
+Agent và panel giao tiếp bằng event chuẩn [AG-UI](https://docs.ag-ui.com) (`@ag-ui/core`, xem `src/agent/agui.ts`):
+`RUN_STARTED` → `STEP_STARTED`/`STEP_FINISHED` (kèm token usage) → `TEXT_MESSAGE_*` và `TOOL_CALL_*` (ảnh chụp là image part
+trong `TOOL_CALL_RESULT`) → `RUN_FINISHED` (kết quả: trả lời xong / dừng / hết bước) hoặc `RUN_ERROR`. Reducer của panel
+(`sidepanel/store/session-reducer.ts`) dựng hội thoại từ các event này, và chịu được text hay arguments gửi thành nhiều phần.
+Spec Generative UI (`src/shared/ui-spec.ts`) được kiểm tra hai lần, ở agent và ở panel: chỉ cho qua chuỗi thuần, link http(s)
+không kèm thông tin đăng nhập, và có giới hạn kích thước.
+
 Import trong `src/` luôn dùng alias `@/` (vd `@/agent/agent`), không dùng `./`/`../`; unit test `src/import-alias.test.ts` chặn import tương đối.
 
 Ngôn ngữ giao diện: Tiếng Việt, English, 日本語 — chọn ở ⚙ Cài đặt (áp dụng ngay, mặc định theo ngôn ngữ trình duyệt).
@@ -96,6 +103,7 @@ luôn bằng tiếng Anh; agent trả lời theo ngôn ngữ người dùng vi�
 | `drag` | Nhấn chuột, kéo qua nhiều bước, rồi thả |
 | `select_option` | Chọn option trong thẻ `<select>` |
 | `navigate` / `tabs` / `wait` | Mở URL, back/forward/reload; liệt kê, chuyển, mở và đóng tab; chờ |
+| `render_ui` | Không đụng tới trình duyệt: hiển thị kết quả có cấu trúc trong khung chat dưới dạng thẻ (`cards`), bảng (`table`), số liệu (`stats`), danh sách nguồn (`links`) hoặc hộp lưu ý (`callout`). Model gọi tool này cùng lời tóm tắt trong câu trả lời cuối, nên không tốn thêm lượt gọi LLM |
 
 Khi agent làm việc, trang có viền cam phát sáng và một con trỏ cam di chuyển tới từng điểm click. Sau mỗi thao tác,
 agent tự chụp màn hình để kiểm tra kết quả. Lịch sử chỉ giữ 2 ảnh gần nhất cho đỡ tốn token.

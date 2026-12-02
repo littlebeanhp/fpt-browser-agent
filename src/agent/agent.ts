@@ -4,25 +4,21 @@ import { t } from "@/shared/i18n"
 import { endpointProblem, providerById } from "@/shared/providers"
 import type { Settings } from "@/shared/settings"
 import { closeDanglingCalls, forgetOldImages, toApiMessages, type Entry } from "@/agent/history"
-import { chatCompletion, parseArgs, type Usage } from "@/agent/llm-client"
+import { chatCompletion, parseArgs } from "@/agent/llm-client"
 import { wrapUntrusted } from "@/agent/security"
 import { SessionTabs, type GroupColor } from "@/agent/session-tabs"
 import { LAST_STEP_NOTICE, stepBudget, systemPrompt } from "@/agent/system-prompt"
 import { executeTool, type ToolResult } from "@/agent/tool-executor"
-import { ACTIONS, toolsFor } from "@/agent/tool-schemas"
+import { ACTIONS, RENDER_UI, toolsFor } from "@/agent/tool-schemas"
+import { addUsage, RunEmitter, tokenUsage, type AgentEvent, type RunEnd, type TokenUsage } from "@/agent/agui"
+import { parseUiSpec } from "@/shared/ui-spec"
 
 const TOOL_TIMEOUT_MS = 45_000
 /** After a cancel, how long to wait for the cancelled tool to notice before moving on. */
 const SETTLE_MS = 3_000
+const SHOWN = "Shown to the user."
 
-export type AgentEvent =
-  | { type: "thinking"; step: number; maxSteps: number }
-  | { type: "note" | "answer" | "error"; text: string }
-  | { type: "tool"; id: string; name: string; args: Record<string, unknown> }
-  | { type: "tool-done"; id: string; ok: boolean; text: string; image?: B.Shot }
-  | { type: "usage"; usage: Usage }
-  | { type: "limit"; maxSteps: number }
-  | { type: "stopped" | "idle" }
+export type { AgentEvent }
 
 export interface AgentOptions {
   getSettings: () => Promise<Settings>
@@ -37,6 +33,8 @@ const changesPage = (name: string, args: Record<string, unknown>) => ACTIONS.has
 
 export class Agent {
   readonly tabs: SessionTabs
+  /** AG-UI thread: one per session, across its runs. */
+  readonly threadId = crypto.randomUUID()
   private entries: Entry[] = []
   private controller: AbortController | undefined
   private seq = 0
@@ -44,10 +42,6 @@ export class Agent {
 
   constructor(private readonly opts: AgentOptions) {
     this.tabs = new SessionTabs(opts.label ?? "Agent", opts.color ?? "orange", opts.isTabTaken)
-  }
-
-  private emit(ev: AgentEvent) {
-    this.opts.onEvent(ev)
   }
 
   reset() {
@@ -69,6 +63,11 @@ export class Agent {
     this.running = true
     const controller = (this.controller = new AbortController())
     const signal = controller.signal
+    const run = new RunEmitter(this.threadId, this.opts.onEvent)
+    const total: TokenUsage = { inputTokens: 0, outputTokens: 0 }
+    let end: RunEnd | undefined
+    let error: string | undefined
+    run.started()
     try {
       const settings = await this.opts.getSettings()
       if (!settings.model || !settings.endpoint) throw new Error(t("agent.noModel"))
@@ -91,44 +90,62 @@ export class Agent {
 
       for (let step = 1; step <= settings.maxSteps; step++) {
         signal.throwIfAborted()
-        this.emit({ type: "thinking", step, maxSteps: settings.maxSteps })
+        run.stepStarted({ step, maxSteps: settings.maxSteps })
         const messages = toApiMessages(this.entries)
         if (step === settings.maxSteps) messages.push({ role: "user", content: LAST_STEP_NOTICE })
         const reply = await chatCompletion({ ...settings, messages, tools, signal })
-        if (reply.usage) this.emit({ type: "usage", usage: reply.usage })
+        const usage = tokenUsage(reply.usage)
+        addUsage(total, usage)
+        run.stepFinished(step, usage)
         this.entries.push({ kind: "assistant", content: reply.content, toolCalls: reply.toolCalls })
-        if (reply.content) this.emit({ type: reply.toolCalls.length ? "note" : "answer", text: reply.content })
-        if (!reply.toolCalls.length) return
+
+        const calls = reply.toolCalls.map((call) => {
+          const args = parseArgs(call.function.arguments)
+          const ui = call.function.name === RENDER_UI ? (typeof args === "string" ? args : parseUiSpec(args)) : undefined
+          return { call, args, ui }
+        })
+        // The answer: no tool calls, or only valid render_ui calls (shown with it, no extra LLM round trip).
+        const final = calls.every((c) => c.ui !== undefined && typeof c.ui !== "string")
+        const messageId = reply.content ? run.text(reply.content, final) : undefined
 
         let image: B.Shot | undefined
-        for (const call of reply.toolCalls) {
+        for (const { call, args, ui } of calls) {
           signal.throwIfAborted()
-          const args = parseArgs(call.function.arguments)
           const id = `t${++this.seq}`
-          this.emit({ type: "tool", id, name: call.function.name, args: typeof args === "string" ? {} : args })
+          run.toolCall(id, call.function.name, typeof args === "string" ? {} : args, messageId)
+          if (ui !== undefined) {
+            const ok = typeof ui !== "string"
+            run.toolResult(id, ok, ok ? SHOWN : ui)
+            this.entries.push({ kind: "tool", callId: call.id, text: ok ? SHOWN : ui, untrusted: false, error: !ok })
+            continue
+          }
           try {
             if (typeof args === "string") throw new Error(args)
             const result = await this.exec(call.function.name, args, settings, signal)
-            this.emit({ type: "tool-done", id, ok: true, text: result.text, image: result.image })
+            run.toolResult(id, true, result.text, result.image)
             if (result.image) image = result.image
             this.entries.push({ kind: "tool", callId: call.id, text: result.text, untrusted: !!result.untrusted, error: false })
           } catch (e) {
             if (signal.aborted) throw e
             const err = e as Error & { untrusted?: boolean }
             const text = err?.name === "TimeoutError" ? `tool did not respond within ${TOOL_TIMEOUT_MS / 1000}s` : String(err?.message ?? e)
-            this.emit({ type: "tool-done", id, ok: false, text })
+            run.toolResult(id, false, text)
             this.entries.push({ kind: "tool", callId: call.id, text, untrusted: !!err?.untrusted, error: true })
           }
+        }
+        if (final) {
+          end = { reason: "answer" }
+          return
         }
         if (image && settings.vision) {
           this.entries.push({ kind: "screenshot", image })
           forgetOldImages(this.entries)
         }
       }
-      this.emit({ type: "limit", maxSteps: settings.maxSteps })
+      end = { reason: "step_limit", maxSteps: settings.maxSteps }
     } catch (e) {
-      if (signal.aborted) this.emit({ type: "stopped" })
-      else this.emit({ type: "error", text: String((e as Error)?.message ?? e) })
+      if (signal.aborted) end = { reason: "stopped" }
+      else error = String((e as Error)?.message ?? e)
     } finally {
       // Stopped mid-turn: answer the unfinished tool calls so the next request stays valid.
       closeDanglingCalls(this.entries)
@@ -136,7 +153,9 @@ export class Agent {
       this.controller = undefined
       // Only this session's tabs: other sessions may be working in parallel.
       await this.tabs.release()
-      this.emit({ type: "idle" })
+      // The run's last event comes after the tabs are free, so the panel never sees "done" too early.
+      if (error !== undefined) run.error(error)
+      else run.finished(end ?? { reason: "answer" }, total)
     }
   }
 

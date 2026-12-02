@@ -68,6 +68,7 @@ export const ja: Messages = {
   "tool.navigate": "{url} を開く",
   "tool.tabs": "タブ: {detail}",
   "tool.wait": "{s} 秒待機",
+  "tool.render_ui": "結果をコンポーネントで表示",
   "dir.down": "下",
   "dir.up": "上",
   "dir.left": "左",

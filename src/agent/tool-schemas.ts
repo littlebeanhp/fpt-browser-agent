@@ -1,8 +1,9 @@
 // Tool definitions sent to the model (OpenAI function-calling format). English, like the system prompt.
+import { UI_BLOCK_TYPES } from "@/shared/ui-spec"
 
 export type ToolName =
   | "read_page" | "get_text" | "screenshot" | "click" | "hover" | "type" | "key"
-  | "scroll" | "drag" | "select_option" | "navigate" | "tabs" | "wait"
+  | "scroll" | "drag" | "select_option" | "navigate" | "tabs" | "wait" | "render_ui"
 
 interface ToolSchema {
   name: ToolName
@@ -12,6 +13,7 @@ interface ToolSchema {
 
 const int = (description?: string) => ({ type: "integer", ...(description ? { description } : {}) })
 const num = { type: "number" }
+const str = (description: string) => ({ type: "string", description })
 const px = (axis: "x" | "y") => ({ type: "number", description: `${axis} in pixels on the most recent screenshot` })
 const at = { ref: int("Element ref from read_page (preferred)"), x: px("x"), y: px("y") }
 
@@ -117,7 +119,58 @@ export const TOOLS: readonly ToolSchema[] = [
     description: "Wait (seconds, max 10) when the page needs time: slow content, animations, results that update later. Actions already wait for page loads; don't wait after every step.",
     parameters: { type: "object", properties: { seconds: num }, required: ["seconds"] },
   },
+  {
+    name: "render_ui",
+    description:
+      "Show results to the user as rich components in the chat (does not touch the browser). Use it in your FINAL reply, together with a 1–3 sentence text summary, when the result is structured: several articles/products/search results (cards), a comparison (table), key figures (stats), sources (links), a warning (callout). Put each fact in one place only: details here, the summary in the text. Every URL must come from a page you visited.",
+    parameters: {
+      type: "object",
+      properties: {
+        title: str("Optional heading above the components"),
+        blocks: {
+          type: "array",
+          description: "1–8 components, shown in order",
+          items: {
+            type: "object",
+            properties: {
+              type: { type: "string", enum: [...UI_BLOCK_TYPES] },
+              title: str("Optional block heading"),
+              items: {
+                type: "array",
+                description:
+                  'cards: {title, url?, source?, meta? (date, author, price…), description?, tags?[]}; stats: {label, value, note?}; links: {title, url, note?}',
+                items: {
+                  type: "object",
+                  properties: {
+                    title: { type: "string" },
+                    url: { type: "string" },
+                    source: { type: "string" },
+                    meta: { type: "string" },
+                    description: { type: "string" },
+                    tags: { type: "array", items: { type: "string" } },
+                    label: { type: "string" },
+                    value: { type: "string" },
+                    note: { type: "string" },
+                  },
+                },
+              },
+              columns: { type: "array", items: { type: "string" }, description: "table: column headers" },
+              align: { type: "array", items: { type: "string", enum: ["left", "center", "right"] }, description: "table: per-column alignment (numbers: right)" },
+              rows: { type: "array", items: { type: "array", items: { type: "string" } }, description: "table: rows of cell strings" },
+              tone: { type: "string", enum: ["info", "success", "warning"], description: "callout only" },
+              text: str("callout: the message"),
+            },
+            required: ["type"],
+          },
+        },
+      },
+      required: ["blocks"],
+    },
+  },
 ]
+
+/** Tools answered by the panel itself, not the browser. */
+export const RENDER_UI = "render_ui"
 
 /** Tools that act on the page: followed by a load wait and (with vision) an automatic screenshot. */
 export const ACTIONS = new Set<string>(["click", "type", "key", "scroll", "drag", "navigate", "tabs", "select_option", "hover"])

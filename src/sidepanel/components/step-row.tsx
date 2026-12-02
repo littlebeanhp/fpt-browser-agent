@@ -1,6 +1,6 @@
 // One tool call in the activity timeline: icon, what it did, status, result details, screenshot.
 import {
-  ArrowDownUp, Camera, Check, ChevronRight, FileText, Globe, Hand, Hourglass, Keyboard, ListChecks,
+  ArrowDownUp, Camera, Check, ChevronRight, FileText, Globe, Hand, Hourglass, Keyboard, LayoutGrid, ListChecks,
   MousePointer2, MousePointerClick, PanelsTopLeft, ScrollText, Wrench, X, type LucideIcon,
 } from "lucide-react"
 import { useState, type ReactNode } from "react"
@@ -16,7 +16,7 @@ import type { Step } from "@/sidepanel/store/session-reducer"
 const ICONS: Record<string, LucideIcon> = {
   read_page: FileText, get_text: ScrollText, screenshot: Camera, click: MousePointerClick, hover: MousePointer2,
   type: Keyboard, key: Keyboard, scroll: ArrowDownUp, drag: Hand, select_option: ListChecks, navigate: Globe,
-  tabs: PanelsTopLeft, wait: Hourglass,
+  tabs: PanelsTopLeft, wait: Hourglass, render_ui: LayoutGrid,
 }
 
 const str = (v: unknown, n = 60) => String(v ?? "").slice(0, n)
@@ -32,6 +32,7 @@ export function describe(name: string, a: Record<string, unknown>): ReactNode {
     case "read_page":
     case "get_text":
     case "screenshot":
+    case "render_ui":
       return t(`tool.${name}`)
     case "click": return tn(a.double ? "tool.doubleClick" : a.button === "right" ? "tool.rightClick" : "tool.click", { at })
     case "hover": return tn("tool.hover", { at })

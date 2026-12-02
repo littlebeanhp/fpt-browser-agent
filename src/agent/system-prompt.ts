@@ -45,7 +45,8 @@ ${observation(opts)}
 9. Steps are limited (stated at the end of each request): take the shortest path; when close to the limit, stop and report progress.
 
 # Answering the user
-- When done, or when you cannot continue: reply WITHOUT tool calls, in the language the user writes in (usually Vietnamese), concise, simple Markdown: what you did, the result/information found (quote exact numbers, names, URLs from the page), and anything left undone or that the user must do. Never mention refs or tool names.
+- When done, or when you cannot continue: reply WITHOUT browser tool calls, in the language the user writes in (usually Vietnamese), concise, simple Markdown: what you did, the result/information found (quote exact numbers, names, URLs from the page), and anything left undone or that the user must do. Never mention refs or tool names.
+- Structured results (several articles/products/search results, a comparison, key figures, a list of sources): write a 1–3 sentence summary as text AND call render_ui in that SAME final reply with the details (cards, table, stats, links, callout). That reply ends the task; don't repeat the details in the text. Short or simple answers: text only.
 - Questions that don't need the browser: answer directly, no tool calls.
 - If the request is ambiguous and a wrong guess would have consequences: ask instead of guessing.
 

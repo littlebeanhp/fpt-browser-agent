@@ -58,6 +58,16 @@ export function startServer() {
         if (req.url === "/mock/v1/chat/completions") {
           const b = JSON.parse(body || "{}")
           mockCalls.push({ model: b.model, auth, tools: (b.tools ?? []).length, title: req.headers["x-title"], messages: b.messages })
+          const lastUser = [...(b.messages ?? [])].reverse().find((m) => m.role === "user")?.content ?? ""
+          if (String(lastUser).startsWith("ui mock")) {
+            // Generative UI: a final reply = summary text + render_ui (one link the panel must drop).
+            const args = { title: "Mock UI", blocks: [
+              { type: "cards", items: [{ title: "Card A", url: "https://example.com/a", source: "Example", tags: ["AI"] }, { title: "Card B", url: "javascript:alert(1)" }] },
+              { type: "table", columns: ["Name", "Value"], align: ["left", "right"], rows: [["x", "42"]] },
+            ] }
+            const tool_calls = [{ id: "ui1", type: "function", function: { name: "render_ui", arguments: JSON.stringify(args) } }]
+            return json(200, { choices: [{ message: { role: "assistant", content: "UI_SUMMARY", tool_calls } }], usage: { prompt_tokens: 5, completion_tokens: 1 } })
+          }
           return json(200, { choices: [{ message: { role: "assistant", content: "MOCK_OK" } }], usage: { prompt_tokens: 5, completion_tokens: 1 } })
         }
       }

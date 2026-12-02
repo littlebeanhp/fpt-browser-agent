@@ -14,6 +14,7 @@
     "e2e:llm": "vite build && npm run build:test && node test/e2e.mjs --llm"
   },
   "dependencies": {
+    "@ag-ui/core": "^1.0.5",
     "@radix-ui/react-use-controllable-state": "^1.3.0",
     "class-variance-authority": "^0.7.1",
     "cn": "^0.5.2",

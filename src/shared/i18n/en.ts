@@ -70,6 +70,7 @@ export const en: Messages = {
   "tool.navigate": "Open {url}",
   "tool.tabs": "Tab: {detail}",
   "tool.wait": "Wait {s}s",
+  "tool.render_ui": "Show the result as components",
   "dir.down": "down",
   "dir.up": "up",
   "dir.left": "left",

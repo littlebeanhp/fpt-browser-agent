@@ -4,6 +4,10 @@ import { Agent } from "@/agent/agent"
 import type { GroupColor } from "@/agent/session-tabs"
 import { getSettings } from "@/shared/settings"
 import { addUserMessage, emptySession, reduce, type SessionView } from "@/sidepanel/store/session-reducer"
+import { EventType } from "@/agent/agui"
+
+/** Events after which the session's tab (title, URL) may have changed. */
+const REFRESH_TAB = new Set<EventType>([EventType.STEP_STARTED, EventType.TOOL_CALL_RESULT, EventType.RUN_FINISHED, EventType.RUN_ERROR])
 
 const COLORS: GroupColor[] = ["orange", "blue", "green", "purple", "pink", "cyan", "red", "yellow", "grey"]
 
@@ -52,7 +56,7 @@ class SessionStore {
       color,
       onEvent: (ev) => {
         this.update(n, (s) => reduce(s, ev))
-        if (ev.type === "thinking" || ev.type === "tool-done" || ev.type === "idle") void this.refreshTab(n)
+        if (REFRESH_TAB.has(ev.type)) void this.refreshTab(n)
       },
       isTabTaken: (tabId) => [...this.agents].some(([m, a]) => m !== n && a.tabs.tabId === tabId),
     })

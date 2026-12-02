@@ -63,6 +63,28 @@ try {
   check("token usage shown after the turn", /Token: 5 vào/.test(await panel.$eval("#status", (e) => e.textContent)))
   await panel.click("#clearChat")
 
+  // ------------------------------------------------------------ generative UI (render_ui) through AG-UI events
+  const callsBefore = mockCalls.length
+  await panel.type("#input", "ui mock")
+  await panel.keyboard.press("Enter")
+  await panel.waitForFunction(() => !document.getElementById("stop") && document.querySelector('[data-kind="ui"]'), { timeout: 30000 })
+  const genui = await panel.evaluate(() => {
+    const el = document.querySelector('[data-kind="ui"]')
+    return {
+      text: el.innerText,
+      cards: el.querySelectorAll('[data-ui="card"]').length,
+      hrefs: [...el.querySelectorAll("a")].map((a) => a.getAttribute("href")),
+      align: el.querySelector('[data-ui="table"] td:last-child')?.style.textAlign,
+      answer: document.querySelector('[data-kind="assistant"]')?.innerText ?? "",
+    }
+  })
+  check("render_ui: summary text and components shown", genui.answer.includes("UI_SUMMARY") && genui.text.includes("Mock UI") && genui.cards === 2 && genui.text.includes("42"), JSON.stringify(genui))
+  check("render_ui: only safe links rendered", genui.hrefs.length === 1 && genui.hrefs[0] === "https://example.com/a", JSON.stringify(genui.hrefs))
+  check("render_ui: table alignment kept", genui.align === "right", genui.align)
+  check("render_ui: final reply ends the run (one LLM call)", mockCalls.length - callsBefore === 1, String(mockCalls.length - callsBefore))
+  await panel.screenshot({ path: path.join(outDir, "panel-genui.png") })
+  await panel.click("#clearChat")
+
   await primitiveTests(panel, page, tabId)
   await securityTests(panel, page, tabId, pageUrl)
 

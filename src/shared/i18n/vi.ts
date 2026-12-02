@@ -68,6 +68,7 @@ export const vi = {
   "tool.navigate": "Mở {url}",
   "tool.tabs": "Tab: {detail}",
   "tool.wait": "Đợi {s}s",
+  "tool.render_ui": "Hiển thị kết quả dạng thành phần",
   "dir.down": "xuống",
   "dir.up": "lên",
   "dir.left": "sang trái",

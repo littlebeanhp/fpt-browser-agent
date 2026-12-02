@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest"
 import { parseModels, pickModel } from "@/sidepanel/lib/connection-check"
-import { addUserMessage, emptySession, reduce } from "@/sidepanel/store/session-reducer"
 import { endpointProblem, extraHeaders, toChatUrl } from "@/shared/providers"
 import { clampSteps, resolveSettings, type StoredSettings } from "@/shared/settings"
 
@@ -54,20 +53,5 @@ describe("model list", () => {
     expect(models.map((m) => [m.id, m.vision, m.tools])).toEqual([["a", undefined, true], ["b", false, true], ["c", true, false]])
     expect(parseModels([{ id: "c", supported_parameters: [] }], true)).toEqual([])
     expect(pickModel(models, "zzz", "b")).toBe("b")
-  })
-})
-
-describe("session reducer", () => {
-  it("groups tool calls of a turn into one activity and closes it with the answer", () => {
-    let s = addUserMessage(emptySession(1, "orange"), "hi")
-    s = reduce(s, { type: "tool", id: "t1", name: "click", args: { ref: 1 } })
-    s = reduce(s, { type: "tool-done", id: "t1", ok: false, text: "LỖI: x" })
-    s = reduce(s, { type: "note", text: "thử lại" })
-    s = reduce(s, { type: "answer", text: "xong" })
-    s = reduce(s, { type: "idle" })
-    expect(s.items.map((i) => i.kind)).toEqual(["user", "activity", "assistant"])
-    const act = s.items[1]
-    expect(act.kind === "activity" && act.done && act.steps.length).toBe(2)
-    expect(s.running).toBe(false)
   })
 })

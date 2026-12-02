@@ -2,6 +2,8 @@
 // without blank lines around them, numbered items split by blank lines (keep their numbers), bullets
 // right under a numbered item (nested), GFM tables, fences, rules, quotes.
 
+export type Align = "left" | "center" | "right" | undefined
+
 export interface ListItem {
   /** Number written by the model (ordered lists), kept so "3." never renders as "1.". */
   n?: number
@@ -19,7 +21,7 @@ export type Block =
   | { t: "code"; text: string }
   | { t: "hr" }
   | { t: "quote"; lines: string[] }
-  | { t: "table"; head: string[]; rows: string[][] }
+  | { t: "table"; head: string[]; align: Align[]; rows: string[][] }
   | ListBlock
 
 const FENCE = /^\s*```/
@@ -32,6 +34,10 @@ const TABLE_SEP = /^\s*\|?\s*:?-+:?\s*(\|\s*:?-+:?\s*)+\|?\s*$/
 
 const cells = (line: string) =>
   line.trim().replace(/^\|/, "").replace(/\|$/, "").split("|").map((c) => c.trim())
+
+/** `:--` left, `:-:` center, `--:` right, `---` unset. */
+const alignOf = (c: string): Align =>
+  c.startsWith(":") ? (c.endsWith(":") ? "center" : "left") : c.endsWith(":") ? "right" : undefined
 
 export function parseMarkdown(src: string): Block[] {
   const lines = src.replace(/\r\n?/g, "\n").split("\n")
@@ -65,10 +71,11 @@ export function parseMarkdown(src: string): Block[] {
     }
     if (line.includes("|") && TABLE_SEP.test(lines[i + 1] ?? "")) {
       const head = cells(line)
+      const align = head.map((_, j) => alignOf(cells(lines[i + 1])[j] ?? ""))
       const rows: string[][] = []
       i++
       while (i + 1 < lines.length && lines[i + 1].includes("|") && lines[i + 1].trim()) rows.push(cells(lines[++i]))
-      out.push({ t: "table", head, rows })
+      out.push({ t: "table", head, align, rows })
       continue
     }
     if ((m = line.match(QUOTE))) {
