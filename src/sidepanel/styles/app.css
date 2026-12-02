@@ -144,8 +144,32 @@
   .md ol {
     @apply list-decimal pl-5;
   }
-  .md li + li {
+  .md li + li,
+  .md li > ul,
+  .md li > ol {
     @apply mt-0.5;
+  }
+  .md li > ul {
+    @apply list-[circle];
+  }
+  .md hr {
+    @apply border-border;
+  }
+  .md blockquote {
+    @apply border-l-2 border-border pl-3 text-muted-foreground;
+  }
+  .md-table {
+    @apply overflow-x-auto;
+  }
+  .md table {
+    @apply w-full border-collapse text-xs;
+  }
+  .md th,
+  .md td {
+    @apply border border-border px-2 py-1 text-left align-top;
+  }
+  .md th {
+    @apply bg-muted font-semibold;
   }
   .md strong {
     @apply font-semibold;
