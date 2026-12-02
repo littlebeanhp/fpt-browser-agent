@@ -1,0 +1,85 @@
+# Builds, tests and packages the extension only when a version tag is pushed:
+#   git tag v0.3.0 && git push origin v0.3.0
+# The tag must match package.json and public/manifest.json. Output: a GitHub Release with the .zip that
+# Chrome Web Store / "Load unpacked" accept. Tags with a suffix (v0.4.0-rc.1) become pre-releases.
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Check version matches tag
+        run: node scripts/check-version.mjs "$GITHUB_REF_NAME"
+
+      - name: Install
+        run: npm ci
+
+      - name: Typecheck
+        run: npm run typecheck
+
+      - name: Unit tests
+        run: npm test
+
+      - name: Cache Chrome for Testing
+        uses: actions/cache@v6
+        with:
+          path: test/.chrome
+          key: chrome-for-testing-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
+
+      - name: Install Chrome for Testing
+        run: npm run chrome
+
+      - name: E2E tests (mock LLM API)
+        run: npm run e2e
+
+      - name: Upload e2e screenshots
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: e2e-out
+          path: test/out/
+
+      - name: Package
+        id: pkg
+        run: |
+          VERSION="${GITHUB_REF_NAME#v}"
+          ZIP="fpt-browser-agent-${VERSION}.zip"
+          # dist/ is the production build from `npm run e2e` (no test hooks, no source maps).
+          test -f dist/manifest.json
+          if find dist -name '*.map' | grep -q .; then echo "source maps in dist/" >&2; exit 1; fi
+          (cd dist && zip -r -X "../$ZIP" .)
+          unzip -l "$ZIP"
+          echo "zip=$ZIP" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ${{ steps.pkg.outputs.zip }}
+          path: ${{ steps.pkg.outputs.zip }}
+
+      - name: Create GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          FLAGS=""
+          case "$GITHUB_REF_NAME" in *-*) FLAGS="--prerelease" ;; esac
+          gh release create "$GITHUB_REF_NAME" "${{ steps.pkg.outputs.zip }}" \
+            --title "FPT Browser Agent $GITHUB_REF_NAME" --generate-notes --verify-tag $FLAGS

@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "FPT Browser Agent",
   "description": "Automate everything with an AI browser agent. Core LLM: FPT Token Factory. It can read pages, take screenshots, click, type, scroll.",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "minimum_chrome_version": "116",
   "icons": {
     "16": "icons/icon-16.png",
@@ -26,11 +26,23 @@
   },
   "commands": {
     "_execute_action": {
-      "suggested_key": { "default": "Ctrl+Shift+E", "mac": "Command+Shift+E" }
+      "suggested_key": {
+        "default": "Ctrl+Shift+E",
+        "mac": "Command+Shift+E"
+      }
     }
   },
-  "permissions": ["debugger", "tabs", "tabGroups", "storage", "scripting", "sidePanel"],
-  "host_permissions": ["<all_urls>"],
+  "permissions": [
+    "debugger",
+    "tabs",
+    "tabGroups",
+    "storage",
+    "scripting",
+    "sidePanel"
+  ],
+  "host_permissions": [
+    "<all_urls>"
+  ],
   "content_security_policy": {
     "extension_pages": "script-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'"
   }

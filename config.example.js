@@ -1,4 +1,5 @@
-// Optional: copy this file to config.js to change the defaults. config.js is git-ignored.
+// Optional: copy this file to public/config.js (git-ignored) to change the defaults, then rebuild.
+// (It lives outside public/ so the release package does not ship it.)
 // The API key is NOT read from here: enter it in the panel's ⚙ settings (stored only in chrome.storage.local).
 export const DEFAULTS = {
   provider: "token-factory", // "token-factory" | "mkp" | "openrouter" | "custom"

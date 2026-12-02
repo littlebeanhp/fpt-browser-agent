@@ -1,0 +1,26 @@
+import { StrictMode } from "react"
+import { createRoot } from "react-dom/client"
+import * as B from "../browser"
+import { Agent } from "../agent/agent"
+import { executeTool } from "../agent/tool-executor"
+import { App } from "./app"
+import { startDebuggerLease } from "./lib/debugger-lease"
+import { store, wireTabEvents } from "./store/session-store"
+import "./styles/app.css"
+
+declare const __TEST_HOOKS__: boolean
+
+startDebuggerLease()
+void wireTabEvents()
+store.create()
+// Best-effort cleanup when the panel closes; the background finishes it when the panel's port drops.
+addEventListener("pagehide", () => store.disposeAll())
+
+// E2E builds (vite --mode test) expose internals to the test driver; production builds drop this block.
+if (__TEST_HOOKS__) Object.assign(globalThis, { __fpt: { B, Agent, executeTool, store } })
+
+createRoot(document.getElementById("root")!).render(
+  <StrictMode>
+    <App />
+  </StrictMode>,
+)
