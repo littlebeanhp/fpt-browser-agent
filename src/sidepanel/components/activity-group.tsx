@@ -4,9 +4,9 @@ import { useState } from "react"
 import { ChainOfThought, ChainOfThoughtContent, ChainOfThoughtHeader } from "@/components/ai-elements/chain-of-thought"
 import { Shimmer } from "@/components/ai-elements/shimmer"
 import { Spinner } from "@/components/ui/spinner"
-import type { Item } from "../store/session-reducer"
-import { StepRow } from "./step-row"
-import { useI18n } from "../lib/use-i18n"
+import type { Item } from "@/sidepanel/store/session-reducer"
+import { StepRow } from "@/sidepanel/components/step-row"
+import { useI18n } from "@/sidepanel/lib/use-i18n"
 
 type Activity = Extract<Item, { kind: "activity" }>
 

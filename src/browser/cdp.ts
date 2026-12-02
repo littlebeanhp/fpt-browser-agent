@@ -1,7 +1,7 @@
 // chrome.debugger (Chrome DevTools Protocol) sessions, script injection, and per-tab cancellation.
-import { sleep } from "../shared/async"
+import { sleep } from "@/shared/async"
 
-export { sleep, withTimeout } from "../shared/async"
+export { sleep, withTimeout } from "@/shared/async"
 
 const PROTOCOL = "1.3"
 const attached = new Set<number>()

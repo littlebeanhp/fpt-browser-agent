@@ -4,11 +4,11 @@ import { Conversation as AiConversation, ConversationContent, ConversationScroll
 import { Message, MessageContent, MessageResponse } from "@/components/ai-elements/message"
 import { Shimmer } from "@/components/ai-elements/shimmer"
 import { Alert, AlertDescription } from "@/components/ui/alert"
-import type { Item, SessionView } from "../store/session-reducer"
-import { ActivityGroup } from "./activity-group"
-import { EmptyState } from "./empty-state"
-import { textOf } from "../../shared/i18n"
-import { useI18n } from "../lib/use-i18n"
+import type { Item, SessionView } from "@/sidepanel/store/session-reducer"
+import { ActivityGroup } from "@/sidepanel/components/activity-group"
+import { EmptyState } from "@/sidepanel/components/empty-state"
+import { textOf } from "@/shared/i18n"
+import { useI18n } from "@/sidepanel/lib/use-i18n"
 
 function Row({ item }: { item: Item }) {
   switch (item.kind) {

@@ -4,11 +4,11 @@ import { useLayoutEffect, useRef, useState } from "react"
 import { PromptInput, PromptInputFooter, PromptInputSubmit, PromptInputTextarea, PromptInputTools } from "@/components/ai-elements/prompt-input"
 import { Shimmer } from "@/components/ai-elements/shimmer"
 import { Button } from "@/components/ui/button"
-import type { SessionView } from "../store/session-reducer"
-import { store } from "../store/session-store"
-import { Tip } from "./tip"
-import { t } from "../../shared/i18n"
-import { useI18n } from "../lib/use-i18n"
+import type { SessionView } from "@/sidepanel/store/session-reducer"
+import { store } from "@/sidepanel/store/session-store"
+import { Tip } from "@/sidepanel/components/tip"
+import { t } from "@/shared/i18n"
+import { useI18n } from "@/sidepanel/lib/use-i18n"
 
 function statusText(s: SessionView, lang: string): string {
   if (s.running) {

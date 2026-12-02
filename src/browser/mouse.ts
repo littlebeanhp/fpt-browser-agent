@@ -1,6 +1,6 @@
 // Real mouse input through CDP: a smooth pointer path, then press/release.
-import { attach, cdp, pause } from "./cdp"
-import { clickOverlay, cursorPos, moveOverlay } from "./overlay"
+import { attach, cdp, pause } from "@/browser/cdp"
+import { clickOverlay, cursorPos, moveOverlay } from "@/browser/overlay"
 
 export type Point = { x: number; y: number }
 type Button = "left" | "right" | "middle"

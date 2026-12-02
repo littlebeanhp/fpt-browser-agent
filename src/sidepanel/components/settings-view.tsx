@@ -2,11 +2,11 @@ import { ChevronLeft, Languages } from "lucide-react"
 import { useEffect, useRef } from "react"
 import { Button } from "@/components/ui/button"
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select"
-import { LANGS, setLang, textOf, type Lang } from "../../shared/i18n"
-import { useI18n } from "../lib/use-i18n"
-import { useSettingsForm } from "../store/use-settings-form"
-import { ConnectionSection } from "./settings-connection"
-import { ModelSection, OptionsSection } from "./settings-model"
+import { LANGS, setLang, textOf, type Lang } from "@/shared/i18n"
+import { useI18n } from "@/sidepanel/lib/use-i18n"
+import { useSettingsForm } from "@/sidepanel/store/use-settings-form"
+import { ConnectionSection } from "@/sidepanel/components/settings-connection"
+import { ModelSection, OptionsSection } from "@/sidepanel/components/settings-model"
 
 export function SettingsView({ onClose, canClose }: { onClose: () => void; canClose: boolean }) {
   const { t, lang } = useI18n()

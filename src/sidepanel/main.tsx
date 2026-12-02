@@ -1,13 +1,13 @@
 import { StrictMode } from "react"
 import { createRoot } from "react-dom/client"
-import * as B from "../browser"
-import { Agent } from "../agent/agent"
-import { executeTool } from "../agent/tool-executor"
-import { initLang } from "../shared/i18n"
-import { App } from "./app"
-import { startDebuggerLease } from "./lib/debugger-lease"
-import { store, wireTabEvents } from "./store/session-store"
-import "./styles/app.css"
+import * as B from "@/browser"
+import { Agent } from "@/agent/agent"
+import { executeTool } from "@/agent/tool-executor"
+import { initLang } from "@/shared/i18n"
+import { App } from "@/sidepanel/app"
+import { startDebuggerLease } from "@/sidepanel/lib/debugger-lease"
+import { store, wireTabEvents } from "@/sidepanel/store/session-store"
+import "@/sidepanel/styles/app.css"
 
 declare const __TEST_HOOKS__: boolean
 

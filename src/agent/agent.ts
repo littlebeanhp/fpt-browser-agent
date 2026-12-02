@@ -1,15 +1,15 @@
 // One session's agent: its conversation, its tabs, and the plan → act → observe loop.
-import * as B from "../browser"
-import { t } from "../shared/i18n"
-import { endpointProblem, providerById } from "../shared/providers"
-import type { Settings } from "../shared/settings"
-import { closeDanglingCalls, forgetOldImages, toApiMessages, type Entry } from "./history"
-import { chatCompletion, parseArgs, type Usage } from "./llm-client"
-import { wrapUntrusted } from "./security"
-import { SessionTabs, type GroupColor } from "./session-tabs"
-import { LAST_STEP_NOTICE, stepBudget, systemPrompt } from "./system-prompt"
-import { executeTool, type ToolResult } from "./tool-executor"
-import { ACTIONS, toolsFor } from "./tool-schemas"
+import * as B from "@/browser"
+import { t } from "@/shared/i18n"
+import { endpointProblem, providerById } from "@/shared/providers"
+import type { Settings } from "@/shared/settings"
+import { closeDanglingCalls, forgetOldImages, toApiMessages, type Entry } from "@/agent/history"
+import { chatCompletion, parseArgs, type Usage } from "@/agent/llm-client"
+import { wrapUntrusted } from "@/agent/security"
+import { SessionTabs, type GroupColor } from "@/agent/session-tabs"
+import { LAST_STEP_NOTICE, stepBudget, systemPrompt } from "@/agent/system-prompt"
+import { executeTool, type ToolResult } from "@/agent/tool-executor"
+import { ACTIONS, toolsFor } from "@/agent/tool-schemas"
 
 const TOOL_TIMEOUT_MS = 45_000
 /** After a cancel, how long to wait for the cancelled tool to notice before moving on. */

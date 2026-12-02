@@ -1,9 +1,9 @@
 // Sessions: each = one Agent (conversation) on its own tab + tab group. They run in parallel.
 import { useSyncExternalStore } from "react"
-import { Agent } from "../../agent/agent"
-import type { GroupColor } from "../../agent/session-tabs"
-import { getSettings } from "../../shared/settings"
-import { addUserMessage, emptySession, reduce, type SessionView } from "./session-reducer"
+import { Agent } from "@/agent/agent"
+import type { GroupColor } from "@/agent/session-tabs"
+import { getSettings } from "@/shared/settings"
+import { addUserMessage, emptySession, reduce, type SessionView } from "@/sidepanel/store/session-reducer"
 
 const COLORS: GroupColor[] = ["orange", "blue", "green", "purple", "pink", "cyan", "red", "yellow", "grey"]
 

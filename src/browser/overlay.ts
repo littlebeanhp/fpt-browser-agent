@@ -1,5 +1,5 @@
 // The visible agent cursor + glowing border (pointer-events: none, so it never intercepts input).
-import { inPage } from "./cdp"
+import { inPage } from "@/browser/cdp"
 
 type Point = { x: number; y: number }
 type OverlayOp =

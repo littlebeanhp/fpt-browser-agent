@@ -8,11 +8,11 @@ import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput } from "
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select"
 import { Spinner } from "@/components/ui/spinner"
 import { cn } from "@/lib/utils"
-import { PROVIDERS, type ProviderId } from "../../shared/providers"
-import type { SettingsForm } from "../store/use-settings-form"
-import { Hint, Section } from "./settings-ui"
-import { textOf } from "../../shared/i18n"
-import { useI18n } from "../lib/use-i18n"
+import { PROVIDERS, type ProviderId } from "@/shared/providers"
+import type { SettingsForm } from "@/sidepanel/store/use-settings-form"
+import { Hint, Section } from "@/sidepanel/components/settings-ui"
+import { textOf } from "@/shared/i18n"
+import { useI18n } from "@/sidepanel/lib/use-i18n"
 
 const TONE = { idle: "text-muted-foreground", checking: "text-primary-text", good: "text-success", bad: "text-destructive" }
 

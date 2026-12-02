@@ -8,10 +8,10 @@ import {
 import { Button } from "@/components/ui/button"
 import { Spinner } from "@/components/ui/spinner"
 import { cn } from "@/lib/utils"
-import type { SessionView } from "../store/session-reducer"
-import { store } from "../store/session-store"
-import { Tip } from "./tip"
-import { useI18n } from "../lib/use-i18n"
+import type { SessionView } from "@/sidepanel/store/session-reducer"
+import { store } from "@/sidepanel/store/session-store"
+import { Tip } from "@/sidepanel/components/tip"
+import { useI18n } from "@/sidepanel/lib/use-i18n"
 
 const CSS_COLOR: Record<string, string> = {
   grey: "#9aa0a6", blue: "#1a73e8", red: "#d93025", yellow: "#f9ab00", green: "#188038",

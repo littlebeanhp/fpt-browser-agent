@@ -1,6 +1,6 @@
 // The tabs one session owns: its working tab, its tab group, the tabs it opened, and the tabs it touched.
-import * as B from "../browser"
-import { safeUrl } from "./security"
+import * as B from "@/browser"
+import { safeUrl } from "@/agent/security"
 
 export type GroupColor = `${chrome.tabGroups.Color}`
 

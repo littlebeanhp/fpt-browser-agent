@@ -1,7 +1,7 @@
 // Pure reducer: agent events → the conversation a session shows.
-import type { AgentEvent } from "../../agent/agent"
-import { t, type Text } from "../../shared/i18n"
-import type { Shot } from "../../browser/screenshot"
+import type { AgentEvent } from "@/agent/agent"
+import { t, type Text } from "@/shared/i18n"
+import type { Shot } from "@/browser/screenshot"
 
 export type StepStatus = "running" | "ok" | "fail"
 

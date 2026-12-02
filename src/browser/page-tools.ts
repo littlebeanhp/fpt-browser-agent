@@ -1,7 +1,7 @@
 // Reading the page (snapshot, text), refs, <select>, and the secret-field guard.
-import { PageDataError } from "../agent/security"
-import { checkAborted, inPage } from "./cdp"
-import { snapshotInPage } from "./snapshot-in-page"
+import { PageDataError } from "@/agent/security"
+import { checkAborted, inPage } from "@/browser/cdp"
+import { snapshotInPage } from "@/browser/snapshot-in-page"
 
 type Refs = { __fptAgentRefs?: Map<number, Element> }
 

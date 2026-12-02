@@ -1,5 +1,5 @@
 // LLM providers: all speak the OpenAI-compatible chat/completions API.
-import { t } from "./i18n"
+import { t } from "@/shared/i18n"
 
 export type ProviderId = "token-factory" | "mkp" | "openrouter" | "custom"
 

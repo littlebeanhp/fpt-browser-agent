@@ -1,8 +1,8 @@
 // One chat/completions round trip, with retries on 429/5xx and normalisation of provider quirks.
-import { sleep } from "../shared/async"
-import { authHeaders } from "../shared/providers"
-import type { ApiMessage, ToolCall } from "./history"
-import { t } from "../shared/i18n"
+import { sleep } from "@/shared/async"
+import { authHeaders } from "@/shared/providers"
+import type { ApiMessage, ToolCall } from "@/agent/history"
+import { t } from "@/shared/i18n"
 
 const LLM_TIMEOUT_MS = 180_000
 const MAX_ATTEMPTS = 3

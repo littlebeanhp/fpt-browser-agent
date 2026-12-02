@@ -1,6 +1,6 @@
 // Keeps the background informed of the tabs this panel has the debugger on: Chrome does not detach them when
 // the panel closes, so the background does (see src/background/index.ts).
-import { onAttachedChange } from "../../browser"
+import { onAttachedChange } from "@/browser"
 
 const HEARTBEAT_MS = 20_000
 

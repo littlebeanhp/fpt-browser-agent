@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest"
-import { KEEP_FULL_RESULTS, KEEP_IMAGES, toApiMessages, type Entry } from "./history"
-import { normalizeReply } from "./llm-client"
-import { checkTypedText, keysWriteText, safeUrl, wrapUntrusted } from "./security"
-import { systemPrompt } from "./system-prompt"
-import { TOOLS } from "./tool-schemas"
+import { KEEP_FULL_RESULTS, KEEP_IMAGES, toApiMessages, type Entry } from "@/agent/history"
+import { normalizeReply } from "@/agent/llm-client"
+import { checkTypedText, keysWriteText, safeUrl, wrapUntrusted } from "@/agent/security"
+import { systemPrompt } from "@/agent/system-prompt"
+import { TOOLS } from "@/agent/tool-schemas"
 
 describe("safeUrl", () => {
   it.each(["javascript:alert(1)", "data:text/html,x", "file:///etc/passwd", "chrome://settings", "chrome-extension://abc/x.html", "view-source:https://a.com"])(
@@ -100,13 +100,13 @@ describe("review fixes", () => {
     expect(keysWriteText(["ctrl+a", "shift+Tab", "alt+f"])).toBe(false)
   })
   it("parseArgs refuses truncated JSON instead of running with {}", async () => {
-    const { parseArgs } = await import("./llm-client")
+    const { parseArgs } = await import("@/agent/llm-client")
     expect(parseArgs('{"url":"https://exa')).toMatch(/not valid JSON/)
     expect(parseArgs("")).toEqual({})
     expect(parseArgs('{"ref":3}')).toEqual({ ref: 3 })
   })
   it("answers tool calls left without a result", async () => {
-    const { closeDanglingCalls } = await import("./history")
+    const { closeDanglingCalls } = await import("@/agent/history")
     const call = (id: string) => ({ id, type: "function" as const, function: { name: "click", arguments: "{}" } })
     const entries: Entry[] = [
       { kind: "assistant", content: "", toolCalls: [call("a"), call("b")] },
@@ -116,7 +116,7 @@ describe("review fixes", () => {
     expect(entries.map((e) => (e.kind === "tool" ? e.callId : e.kind))).toEqual(["assistant", "a", "b"])
   })
   it("forgets old screenshots in memory", async () => {
-    const { forgetOldImages } = await import("./history")
+    const { forgetOldImages } = await import("@/agent/history")
     const shot = { dataUrl: "data:image/jpeg;base64,AA", width: 1, height: 1 }
     const entries: Entry[] = Array.from({ length: 5 }, () => ({ kind: "screenshot" as const, image: shot }))
     forgetOldImages(entries)

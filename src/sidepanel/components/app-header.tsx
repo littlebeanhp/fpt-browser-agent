@@ -1,9 +1,9 @@
 import { Eye, MousePointer2, Settings, SquarePen } from "lucide-react"
 import { Button } from "@/components/ui/button"
-import { providerById } from "../../shared/providers"
-import { isConfigured, type Settings as AgentSettings } from "../../shared/settings"
-import { Tip } from "./tip"
-import { useI18n } from "../lib/use-i18n"
+import { providerById } from "@/shared/providers"
+import { isConfigured, type Settings as AgentSettings } from "@/shared/settings"
+import { Tip } from "@/sidepanel/components/tip"
+import { useI18n } from "@/sidepanel/lib/use-i18n"
 
 interface Props {
   settings: AgentSettings | undefined

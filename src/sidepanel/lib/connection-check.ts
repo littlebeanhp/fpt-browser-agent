@@ -1,6 +1,6 @@
 // "Check connection": validates the key and lists models (or tries a typed model ID) for one provider.
-import { t, type Text } from "../../shared/i18n"
-import { authHeaders, endpointProblem, modelsUrl, type Provider } from "../../shared/providers"
+import { t, type Text } from "@/shared/i18n"
+import { authHeaders, endpointProblem, modelsUrl, type Provider } from "@/shared/providers"
 
 export interface ModelInfo {
   id: string

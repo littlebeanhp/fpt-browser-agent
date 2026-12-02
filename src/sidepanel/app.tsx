@@ -1,12 +1,12 @@
 import { useEffect, useState } from "react"
 import { TooltipProvider } from "@/components/ui/tooltip"
-import { getSettings, isConfigured, onSettingsChanged, type Settings } from "../shared/settings"
-import { AppHeader } from "./components/app-header"
-import { Composer } from "./components/composer"
-import { Conversation } from "./components/conversation"
-import { SessionBar } from "./components/session-bar"
-import { SettingsView } from "./components/settings-view"
-import { store, useSessions } from "./store/session-store"
+import { getSettings, isConfigured, onSettingsChanged, type Settings } from "@/shared/settings"
+import { AppHeader } from "@/sidepanel/components/app-header"
+import { Composer } from "@/sidepanel/components/composer"
+import { Conversation } from "@/sidepanel/components/conversation"
+import { SessionBar } from "@/sidepanel/components/session-bar"
+import { SettingsView } from "@/sidepanel/components/settings-view"
+import { store, useSessions } from "@/sidepanel/store/session-store"
 
 function useAgentSettings() {
   const [settings, setSettings] = useState<Settings>()

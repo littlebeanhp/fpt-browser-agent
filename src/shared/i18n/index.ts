@@ -1,8 +1,8 @@
 // UI language: Vietnamese, English, Japanese. A module-level current language (non-React code — agent errors,
 // connection checks — translates at the moment it creates a message) plus a subscription for React.
-import { en } from "./en"
-import { ja } from "./ja"
-import { vi, type MessageKey, type Messages } from "./vi"
+import { en } from "@/shared/i18n/en"
+import { ja } from "@/shared/i18n/ja"
+import { vi, type MessageKey, type Messages } from "@/shared/i18n/vi"
 
 export type { MessageKey }
 export type Lang = "vi" | "en" | "ja"

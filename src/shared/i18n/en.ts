@@ -1,4 +1,4 @@
-import type { Messages } from "./vi"
+import type { Messages } from "@/shared/i18n/vi"
 
 export const en: Messages = {
   "header.notConfigured": "Not configured",

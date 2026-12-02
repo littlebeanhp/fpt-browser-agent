@@ -9,9 +9,9 @@ import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/component
 import { Kbd } from "@/components/ui/kbd"
 import { Spinner } from "@/components/ui/spinner"
 import { cn } from "@/lib/utils"
-import { t, type MessageKey } from "../../shared/i18n"
-import { tn, useI18n } from "../lib/use-i18n"
-import type { Step } from "../store/session-reducer"
+import { t, type MessageKey } from "@/shared/i18n"
+import { tn, useI18n } from "@/sidepanel/lib/use-i18n"
+import type { Step } from "@/sidepanel/store/session-reducer"
 
 const ICONS: Record<string, LucideIcon> = {
   read_page: FileText, get_text: ScrollText, screenshot: Camera, click: MousePointerClick, hover: MousePointer2,

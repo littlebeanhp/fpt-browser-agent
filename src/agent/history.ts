@@ -1,6 +1,6 @@
 // Conversation history and how it is sent: old screenshots dropped, old page dumps shortened.
-import type { Shot } from "../browser/screenshot"
-import { wrapUntrusted } from "./security"
+import type { Shot } from "@/browser/screenshot"
+import { wrapUntrusted } from "@/agent/security"
 
 export interface ToolCall {
   id: string

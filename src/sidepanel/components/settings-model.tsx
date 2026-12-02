@@ -7,9 +7,9 @@ import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/component
 import { Field, FieldLabel } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
 import { NativeSelect, NativeSelectOptGroup, NativeSelectOption } from "@/components/ui/native-select"
-import type { SettingsForm } from "../store/use-settings-form"
-import { Hint, Section } from "./settings-ui"
-import { useI18n } from "../lib/use-i18n"
+import type { SettingsForm } from "@/sidepanel/store/use-settings-form"
+import { Hint, Section } from "@/sidepanel/components/settings-ui"
+import { useI18n } from "@/sidepanel/lib/use-i18n"
 
 const FILTER_MIN = 15
 

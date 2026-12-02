@@ -1,8 +1,8 @@
 import { afterEach, describe, expect, it } from "vitest"
-import { en } from "./en"
-import { detectLang, getLang, setLang, t } from "./index"
-import { ja } from "./ja"
-import { vi } from "./vi"
+import { en } from "@/shared/i18n/en"
+import { detectLang, getLang, setLang, t } from "@/shared/i18n/index"
+import { ja } from "@/shared/i18n/ja"
+import { vi } from "@/shared/i18n/vi"
 
 // setLang persists the choice: a stub storage is enough here.
 Object.assign(globalThis, { chrome: { storage: { local: { set: async () => {} } } } })

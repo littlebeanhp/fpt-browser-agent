@@ -1,7 +1,7 @@
 // Executes one tool call on a session's tab.
-import * as B from "../browser"
-import { checkTypedText, keysWriteText, safeUrl } from "./security"
-import type { SessionTabs } from "./session-tabs"
+import * as B from "@/browser"
+import { checkTypedText, keysWriteText, safeUrl } from "@/agent/security"
+import type { SessionTabs } from "@/agent/session-tabs"
 
 export interface ToolResult {
   text: string

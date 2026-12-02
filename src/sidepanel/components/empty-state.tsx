@@ -2,8 +2,8 @@ import { Bot, KeyRound, PanelsTopLeft, ShieldCheck } from "lucide-react"
 import { Suggestion, Suggestions } from "@/components/ai-elements/suggestion"
 import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty"
 import { Separator } from "@/components/ui/separator"
-import type { MessageKey } from "../../shared/i18n"
-import { useI18n } from "../lib/use-i18n"
+import type { MessageKey } from "@/shared/i18n"
+import { useI18n } from "@/sidepanel/lib/use-i18n"
 
 const SUGGESTIONS = ["empty.s1", "empty.s2", "empty.s3"] as const
 

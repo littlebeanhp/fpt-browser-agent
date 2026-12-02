@@ -1,5 +1,5 @@
 // Real keyboard input through CDP.
-import { attach, cdp, pause } from "./cdp"
+import { attach, cdp, pause } from "@/browser/cdp"
 
 interface KeyDef {
   key: string

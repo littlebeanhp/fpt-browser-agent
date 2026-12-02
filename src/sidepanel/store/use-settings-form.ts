@@ -1,10 +1,10 @@
 // ⚙ form state: provider (+ endpoint) → key → "Check connection" → model → Save.
 // Model and Save stay locked until exactly what is in the form has passed the connection check.
 import { useCallback, useEffect, useRef, useState } from "react"
-import { PROVIDERS, providerById, toChatUrl, type ProviderId } from "../../shared/providers"
-import { clampSteps, getRawSettings, saveSettings, type Settings } from "../../shared/settings"
-import { t, textOf, type Text } from "../../shared/i18n"
-import { checkConnection, pickModel, type ModelInfo } from "../lib/connection-check"
+import { PROVIDERS, providerById, toChatUrl, type ProviderId } from "@/shared/providers"
+import { clampSteps, getRawSettings, saveSettings, type Settings } from "@/shared/settings"
+import { t, textOf, type Text } from "@/shared/i18n"
+import { checkConnection, pickModel, type ModelInfo } from "@/sidepanel/lib/connection-check"
 
 export type ConnState = { kind: "idle" | "checking" | "good" | "bad"; text: Text }
 

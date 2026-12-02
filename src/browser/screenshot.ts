@@ -1,8 +1,8 @@
 // Viewport screenshots (JPEG, ≤1280px wide) and screenshot-pixel → CSS-pixel conversion.
-import { sleep, withTimeout } from "../shared/async"
-import { attach, cdp } from "./cdp"
-import type { LayoutMetrics, Point } from "./mouse"
-import { setOverlayVisible } from "./overlay"
+import { sleep, withTimeout } from "@/shared/async"
+import { attach, cdp } from "@/browser/cdp"
+import type { LayoutMetrics, Point } from "@/browser/mouse"
+import { setOverlayVisible } from "@/browser/overlay"
 
 const MAX_SHOT_WIDTH = 1280
 /** Per tab: image px per CSS px of the last screenshot. */

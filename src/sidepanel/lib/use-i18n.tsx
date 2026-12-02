@@ -1,6 +1,6 @@
 // React side of i18n: re-render on language change; React nodes as message parameters.
 import { Fragment, useSyncExternalStore, type ReactNode } from "react"
-import { getLang, subscribeLang, t, type MessageKey } from "../../shared/i18n"
+import { getLang, subscribeLang, t, type MessageKey } from "@/shared/i18n"
 
 export function useI18n() {
   const lang = useSyncExternalStore(subscribeLang, getLang)
