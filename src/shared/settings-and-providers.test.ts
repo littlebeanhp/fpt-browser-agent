@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest"
-import { parseModels, pickModel } from "../sidepanel/lib/connection-check"
-import { addUserMessage, emptySession, reduce } from "../sidepanel/store/session-reducer"
-import { endpointProblem, extraHeaders, toChatUrl } from "./providers"
-import { clampSteps, resolveSettings, type StoredSettings } from "./settings"
+import { parseModels, pickModel } from "@/sidepanel/lib/connection-check"
+import { addUserMessage, emptySession, reduce } from "@/sidepanel/store/session-reducer"
+import { endpointProblem, extraHeaders, toChatUrl } from "@/shared/providers"
+import { clampSteps, resolveSettings, type StoredSettings } from "@/shared/settings"
 
 const defaults: StoredSettings = {
   provider: "token-factory", customEndpoint: "", keys: {}, model: "Qwen3.8-27B", manualModel: false,

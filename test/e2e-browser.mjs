@@ -19,7 +19,15 @@ export async function primitiveTests(panel, page, tabId) {
     await B.typeText(tabId, "Lan")
     await B.selectOption(tabId, refOf(snap, "select"), "Đà Nẵng")
     const shot = await B.screenshot(tabId)
-    return { snap, shot: shot.dataUrl, w: shot.width, h: shot.height }
+    // Refs are stable: a node inserted before the button doesn't renumber it; a hidden ref is refused.
+    const btnRef = refOf(snap, '"Bấm vào tôi"')
+    await chrome.scripting.executeScript({ target: { tabId }, func: () => document.body.prepend(Object.assign(document.createElement("button"), { id: "extraBtn", textContent: "Nút mới chèn" })) })
+    const snap2 = await B.snapshot(tabId)
+    await chrome.scripting.executeScript({ target: { tabId }, func: () => (document.getElementById("extraBtn").style.display = "none") })
+    const hidden = await B.resolveRef(tabId, refOf(snap2, '"Nút mới chèn"')).then(() => "OK", (e) => e.message)
+    await chrome.scripting.executeScript({ target: { tabId }, func: () => document.getElementById("extraBtn").remove() })
+    const stable = { before: btnRef, after: refOf(snap2, '"Bấm vào tôi"'), extra: refOf(snap2, '"Nút mới chèn"'), hidden }
+    return { snap, shot: shot.dataUrl, w: shot.width, h: shot.height, stable }
   }, tabId)
   fs.writeFileSync(path.join(outDir, "shot1.jpg"), Buffer.from(r.shot.split(",")[1], "base64"))
   const state = () => page.evaluate(() => ({ log: window.__log, btn: btnOut.textContent, name: nameOut.textContent, zone: zone.textContent, cv: cvOut.textContent, far: farOut.textContent, city: city.value }))
@@ -29,6 +37,8 @@ export async function primitiveTests(panel, page, tabId) {
   check("typing Vietnamese + Enter", s.log.includes("enter:Tiến Nguyễn"), JSON.stringify(s.log))
   check("ctrl+a Backspace clears, retype", s.name === "Xin chào Lan", s.name)
   check("select option", s.city === "Đà Nẵng")
+  check("refs stay stable across snapshots", r.stable.after === r.stable.before && r.stable.extra > r.stable.before, JSON.stringify(r.stable))
+  check("hidden ref refused instead of clicking (0,0)", /is hidden/.test(r.stable.hidden), r.stable.hidden)
   check("screenshot size", r.w > 600, `${r.w}x${r.h}`)
 
   await panel.evaluate(async (tabId) => {

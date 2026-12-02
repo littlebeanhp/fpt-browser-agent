@@ -1,10 +1,23 @@
 /**
  * Runs in the page (isolated world) through chrome.scripting: must stay self-contained (no imports, no outer
  * references). Lists interactive elements with numeric refs, stored in globalThis.__fptAgentRefs.
+ * Refs are stable for the document's lifetime: an element keeps its number across snapshots, so a ref the
+ * model read earlier can never silently point at a different element after the page re-renders.
  */
 export function snapshotInPage(maxItems: number): string {
-  const refs = new Map<number, Element>()
-  ;(globalThis as unknown as { __fptAgentRefs: Map<number, Element> }).__fptAgentRefs = refs
+  const g = globalThis as unknown as { __fptAgentRefs?: Map<number, Element>; __fptAgentIds?: WeakMap<Element, number>; __fptAgentNext?: number }
+  const refs = (g.__fptAgentRefs ??= new Map<number, Element>())
+  const ids = (g.__fptAgentIds ??= new WeakMap<Element, number>())
+  for (const [id, el] of refs) if (!el.isConnected) refs.delete(id)
+  const refOf = (el: Element) => {
+    let id = ids.get(el)
+    if (id === undefined) {
+      id = g.__fptAgentNext = (g.__fptAgentNext ?? 0) + 1
+      ids.set(el, id)
+    }
+    refs.set(id, el)
+    return id
+  }
   const TAGS = new Set(["A", "BUTTON", "INPUT", "SELECT", "TEXTAREA", "SUMMARY"])
   const ROLES = new Set([
     "button", "link", "checkbox", "radio", "tab", "menuitem", "menuitemcheckbox", "menuitemradio", "option",
@@ -114,9 +127,8 @@ export function snapshotInPage(maxItems: number): string {
   walk(document)
 
   const ordered = [...found.filter((f) => f.inView), ...found.filter((f) => !f.inView)].slice(0, maxItems)
-  const lines = ordered.map(({ el, inView }, i) => {
-    const id = i + 1
-    refs.set(id, el)
+  const lines = ordered.map(({ el, inView }) => {
+    const id = refOf(el)
     let line = `[${id}] ${roleOf(el)} "${nameOf(el)}"`
     if (el.tagName === "INPUT" || el.tagName === "TEXTAREA") {
       const i = el as HTMLInputElement
@@ -133,7 +145,7 @@ export function snapshotInPage(maxItems: number): string {
     if ((el as HTMLButtonElement).disabled || el.getAttribute("aria-disabled") === "true") line += " (disabled)"
     const href = el.tagName === "A" ? el.getAttribute("href") : null
     if (href && !href.startsWith("javascript")) line += ` href="${clean(href, 70)}"`
-    if (!inView) line += " (ngoài màn hình)"
+    if (!inView) line += " (off-screen)"
     return line
   })
 
@@ -144,10 +156,10 @@ export function snapshotInPage(maxItems: number): string {
   const se = document.scrollingElement || document.documentElement
   const head = [
     `URL: ${location.href}`,
-    `Tiêu đề: ${document.title}`,
-    `Viewport: ${vw}x${vh} CSS px, cuộn dọc ${Math.round(se.scrollTop)}/${Math.max(0, se.scrollHeight - vh)}`,
-    iframes ? `Có ${iframes} iframe (phần tử bên trong iframe không có ref; hãy dùng screenshot + toạ độ).` : "",
-    `Phần tử tương tác (${found.length} tổng, hiển thị ${ordered.length}):`,
+    `Title: ${document.title}`,
+    `Viewport: ${vw}x${vh} CSS px, vertical scroll ${Math.round(se.scrollTop)}/${Math.max(0, se.scrollHeight - vh)}`,
+    iframes ? `${iframes} iframe(s) on the page (elements inside iframes have no ref; use screenshot + coordinates).` : "",
+    `Interactive elements (${found.length} total, ${ordered.length} shown):`,
   ].filter(Boolean)
   return [...head, ...lines].join("\n")
 }

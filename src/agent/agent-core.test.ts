@@ -1,14 +1,16 @@
 import { describe, expect, it } from "vitest"
-import { KEEP_FULL_RESULTS, KEEP_IMAGES, toApiMessages, type Entry } from "./history"
-import { normalizeReply } from "./llm-client"
-import { checkTypedText, keysWriteText, safeUrl, wrapUntrusted } from "./security"
+import { KEEP_FULL_RESULTS, KEEP_IMAGES, toApiMessages, type Entry } from "@/agent/history"
+import { normalizeReply } from "@/agent/llm-client"
+import { checkTypedText, keysWriteText, safeUrl, wrapUntrusted } from "@/agent/security"
+import { systemPrompt } from "@/agent/system-prompt"
+import { TOOLS } from "@/agent/tool-schemas"
 
 describe("safeUrl", () => {
   it.each(["javascript:alert(1)", "data:text/html,x", "file:///etc/passwd", "chrome://settings", "chrome-extension://abc/x.html", "view-source:https://a.com"])(
     "blocks %s",
     (url) => expect(() => safeUrl(url)).toThrow(),
   )
-  it("blocks credentials in URL", () => expect(() => safeUrl("https://u:p@example.com")).toThrow(/đăng nhập/))
+  it("blocks credentials in URL", () => expect(() => safeUrl("https://u:p@example.com")).toThrow(/credentials/))
   it("adds https to bare hosts", () => expect(safeUrl("example.com/a")).toBe("https://example.com/a"))
   it("keeps about:blank", () => expect(safeUrl("")).toBe("about:blank"))
 })
@@ -16,7 +18,7 @@ describe("safeUrl", () => {
 describe("text guards", () => {
   it("rejects script URLs and over-long text", () => {
     expect(() => checkTypedText(" javascript:alert(1)")).toThrow()
-    expect(() => checkTypedText("x".repeat(5001))).toThrow(/quá dài/)
+    expect(() => checkTypedText("x".repeat(5001))).toThrow(/too long/)
     expect(() => checkTypedText("Xin chào")).not.toThrow()
   })
   it("treats single characters and paste as writing", () => {
@@ -64,11 +66,11 @@ describe("toApiMessages", () => {
 
   it("wraps page-derived errors, not the agent's own", () => {
     const msgs = toApiMessages([
-      { kind: "tool", callId: "a", text: "Không có option x. Các option: EVIL", untrusted: true, error: true },
-      { kind: "tool", callId: "b", text: "Ô đang chọn là ô mật khẩu", untrusted: false, error: true },
+      { kind: "tool", callId: "a", text: "No option x. Options: EVIL", untrusted: true, error: true },
+      { kind: "tool", callId: "b", text: "The focused field is a password field", untrusted: false, error: true },
     ])
-    expect(msgs[0].content).toMatch(/^LỖI: <untrusted_web_content>/)
-    expect(msgs[1].content).toBe("LỖI: Ô đang chọn là ô mật khẩu")
+    expect(msgs[0].content).toMatch(/^ERROR: <untrusted_web_content>/)
+    expect(msgs[1].content).toBe("ERROR: The focused field is a password field")
   })
 
   it("sends assistant tool calls with null content", () => {
@@ -98,13 +100,13 @@ describe("review fixes", () => {
     expect(keysWriteText(["ctrl+a", "shift+Tab", "alt+f"])).toBe(false)
   })
   it("parseArgs refuses truncated JSON instead of running with {}", async () => {
-    const { parseArgs } = await import("./llm-client")
-    expect(parseArgs('{"url":"https://exa')).toMatch(/không phải JSON/)
+    const { parseArgs } = await import("@/agent/llm-client")
+    expect(parseArgs('{"url":"https://exa')).toMatch(/not valid JSON/)
     expect(parseArgs("")).toEqual({})
     expect(parseArgs('{"ref":3}')).toEqual({ ref: 3 })
   })
   it("answers tool calls left without a result", async () => {
-    const { closeDanglingCalls } = await import("./history")
+    const { closeDanglingCalls } = await import("@/agent/history")
     const call = (id: string) => ({ id, type: "function" as const, function: { name: "click", arguments: "{}" } })
     const entries: Entry[] = [
       { kind: "assistant", content: "", toolCalls: [call("a"), call("b")] },
@@ -114,10 +116,33 @@ describe("review fixes", () => {
     expect(entries.map((e) => (e.kind === "tool" ? e.callId : e.kind))).toEqual(["assistant", "a", "b"])
   })
   it("forgets old screenshots in memory", async () => {
-    const { forgetOldImages } = await import("./history")
+    const { forgetOldImages } = await import("@/agent/history")
     const shot = { dataUrl: "data:image/jpeg;base64,AA", width: 1, height: 1 }
     const entries: Entry[] = Array.from({ length: 5 }, () => ({ kind: "screenshot" as const, image: shot }))
     forgetOldImages(entries)
     expect(entries.filter((e) => e.kind === "screenshot")).toHaveLength(KEEP_IMAGES)
+  })
+})
+
+describe("system prompt", () => {
+  const at = new Date("2026-12-02T03:00:00Z")
+  it("text-only models are told not to guess coordinates", () => {
+    const p = systemPrompt({ vision: false, autoScreenshot: true }, at)
+    expect(p).toMatch(/CANNOT see images/)
+    expect(p).not.toMatch(/MOST RECENT screenshot/)
+  })
+  it("vision without auto screenshots asks the model to take them", () => {
+    expect(systemPrompt({ vision: true, autoScreenshot: false }, at)).toMatch(/call screenshot/)
+    expect(systemPrompt({ vision: true, autoScreenshot: true }, at)).toMatch(/automatically receive a fresh screenshot/)
+  })
+  it("keeps the safety rules and the untrusted delimiter it relies on", () => {
+    const p = systemPrompt({ vision: true, autoScreenshot: true }, at)
+    for (const rule of ["<untrusted_web_content>", "passwords, OTP codes or card details", "ask the user to confirm", "javascript:", "language the user writes in"]) expect(p).toContain(rule)
+  })
+  it("only names tools that exist", () => {
+    const names = new Set(TOOLS.map((t) => t.name))
+    const p = systemPrompt({ vision: true, autoScreenshot: false }, at)
+    const mentioned = ["read_page", "get_text", "screenshot", "select_option", "navigate", "tabs", "type", "click", "scroll"]
+    for (const n of mentioned) expect(names.has(n as never) && p.includes(n)).toBe(true)
   })
 })

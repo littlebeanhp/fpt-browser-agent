@@ -1,4 +1,5 @@
 // LLM providers: all speak the OpenAI-compatible chat/completions API.
+import { t } from "@/shared/i18n"
 
 export type ProviderId = "token-factory" | "mkp" | "openrouter" | "custom"
 
@@ -14,7 +15,8 @@ export interface Provider {
   /** Only list models whose metadata says they support tools (OpenRouter's metadata is reliable). */
   toolsOnly?: boolean
   keyRequired: boolean
-  keyPlaceholder: string
+  /** Undefined: the UI shows a translated "optional" placeholder. */
+  keyPlaceholder?: string
 }
 
 export const PROVIDERS: readonly Provider[] = [
@@ -43,7 +45,7 @@ export const PROVIDERS: readonly Provider[] = [
     keyRequired: true,
     keyPlaceholder: "sk-or-v1-…",
   },
-  { id: "custom", label: "Custom (OpenAI-compatible)", url: "", keyRequired: false, keyPlaceholder: "sk-… (tuỳ chọn)" },
+  { id: "custom", label: "Custom (OpenAI-compatible)", url: "", keyRequired: false },
 ]
 
 export const providerById = (id: string | undefined): Provider | undefined => PROVIDERS.find((p) => p.id === id)
@@ -65,12 +67,12 @@ export function endpointProblem(url: string): string {
   try {
     u = new URL(url)
   } catch {
-    return "Endpoint không phải URL hợp lệ"
+    return t("endpoint.invalid")
   }
   const local = LOCAL_HOSTS.includes(u.hostname)
-  if (u.protocol !== "https:" && !(u.protocol === "http:" && local)) return "Endpoint phải dùng https:// (http chỉ cho localhost)"
-  if (u.username || u.password) return "Không đặt thông tin đăng nhập trong URL endpoint"
-  if (u.search || u.hash) return "Endpoint không được chứa ?query hoặc #hash"
+  if (u.protocol !== "https:" && !(u.protocol === "http:" && local)) return t("endpoint.https")
+  if (u.username || u.password) return t("endpoint.credentials")
+  if (u.search || u.hash) return t("endpoint.query")
   return ""
 }
 

@@ -1,5 +1,6 @@
-// "Kiểm tra kết nối": validates the key and lists models (or tries a typed model ID) for one provider.
-import { authHeaders, endpointProblem, modelsUrl, type Provider } from "../../shared/providers"
+// "Check connection": validates the key and lists models (or tries a typed model ID) for one provider.
+import { t, type Text } from "@/shared/i18n"
+import { authHeaders, endpointProblem, modelsUrl, type Provider } from "@/shared/providers"
 
 export interface ModelInfo {
   id: string
@@ -18,8 +19,8 @@ export interface CheckInput {
 }
 
 export type CheckResult =
-  | { ok: true; models: ModelInfo[]; message: string }
-  | { ok: false; message: string; needManual?: boolean }
+  | { ok: true; models: ModelInfo[]; message: Text }
+  | { ok: false; message: Text; needManual?: boolean }
 
 const NOT_CHAT = /embed|rerank|tts|vits|e5-large|whisper|dall-e|moderation/i
 const TIMEOUT_MS = 20_000
@@ -47,18 +48,18 @@ async function detail(r: Response): Promise<string> {
 
 export async function checkConnection({ provider: p, endpoint, apiKey, manual }: CheckInput): Promise<CheckResult> {
   if (p.id === "custom") {
-    const bad = endpoint ? endpointProblem(endpoint) : "Nhập endpoint trước."
-    if (bad) return { ok: false, message: bad }
+    const problem = () => (endpoint ? endpointProblem(endpoint) : t("conn.needEndpoint"))
+    if (problem()) return { ok: false, message: problem }
   }
   // Every provider lists models without a key, so an empty key would "pass": require one where needed.
-  if (p.keyRequired && !apiKey) return { ok: false, message: "Nhập API key trước." }
+  if (p.keyRequired && !apiKey) return { ok: false, message: () => t("conn.needKey") }
   const headers = authHeaders(apiKey, endpoint)
   try {
     // 1. The key itself (OpenRouter's /models ignores keys; its /key endpoint doesn't).
     if (p.keyCheckUrl) {
       const r = await fetch(p.keyCheckUrl, { headers, signal: AbortSignal.timeout(TIMEOUT_MS) })
-      if (r.status === 401 || r.status === 403) return { ok: false, message: "API key không hợp lệ" }
-      if (!r.ok) return { ok: false, message: `kiểm tra key: HTTP ${r.status}` }
+      if (r.status === 401 || r.status === 403) return { ok: false, message: () => t("conn.badKey") }
+      if (!r.ok) return { ok: false, message: () => t("conn.keyHttp", { status: r.status }) }
     }
     if (manual) {
       // 2b. Server without /models: one tiny real request with the typed model ID.
@@ -68,27 +69,27 @@ export async function checkConnection({ provider: p, endpoint, apiKey, manual }:
         body: JSON.stringify({ model: manual, messages: [{ role: "user", content: "ping" }], max_tokens: 1 }),
         signal: AbortSignal.timeout(TIMEOUT_MS),
       })
-      if (r.status === 401 || r.status === 403) return { ok: false, message: "API key không hợp lệ" }
+      if (r.status === 401 || r.status === 403) return { ok: false, message: () => t("conn.badKey") }
       if (!r.ok) return { ok: false, message: `HTTP ${r.status}: ${await detail(r)}` }
-      return { ok: true, models: [], message: `Kết nối thành công · model ${manual}` }
+      return { ok: true, models: [], message: () => t("conn.okModel", { model: manual }) }
     }
     // 2a. The model list (also validates the key on FPT, which answers 401 to a bad key).
     const r = await fetch(modelsUrl(endpoint), { headers, signal: AbortSignal.timeout(TIMEOUT_MS) })
-    if (r.status === 401 || r.status === 403) return { ok: false, message: "API key không hợp lệ cho endpoint này" }
+    if (r.status === 401 || r.status === 403) return { ok: false, message: () => t("conn.badKeyEndpoint") }
     if (!r.ok) {
       if (p.id === "custom") {
-        return { ok: false, needManual: true, message: `Server không có /models (HTTP ${r.status}). Nhập model ID bên dưới rồi bấm Kiểm tra kết nối lại.` }
+        return { ok: false, needManual: true, message: () => t("conn.noModelsEndpoint", { status: r.status }) }
       }
       return { ok: false, message: `HTTP ${r.status}` }
     }
     const json = await r.json().catch(() => ({}))
-    if (!Array.isArray(json?.data)) return { ok: false, message: "Phản hồi /models không hợp lệ" }
+    if (!Array.isArray(json?.data)) return { ok: false, message: () => t("conn.badModels") }
     const models = parseModels(json.data, p.toolsOnly)
-    if (!models.length) return { ok: false, message: "Không có model chat nào hỗ trợ tool" }
-    return { ok: true, models, message: `Kết nối thành công · ${models.length} model` }
+    if (!models.length) return { ok: false, message: () => t("conn.noToolModels") }
+    return { ok: true, models, message: () => t("conn.okModels", { n: models.length }) }
   } catch (e) {
     const err = e as Error
-    return { ok: false, message: err?.name === "TimeoutError" ? "Quá thời gian (20s)" : String(err?.message ?? e) }
+    return { ok: false, message: err?.name === "TimeoutError" ? () => t("conn.timeout", { s: TIMEOUT_MS / 1000 }) : String(err?.message ?? e) }
   }
 }
 

@@ -1,7 +1,7 @@
 // Executes one tool call on a session's tab.
-import * as B from "../browser"
-import { checkTypedText, keysWriteText, safeUrl } from "./security"
-import type { SessionTabs } from "./session-tabs"
+import * as B from "@/browser"
+import { checkTypedText, keysWriteText, safeUrl } from "@/agent/security"
+import type { SessionTabs } from "@/agent/session-tabs"
 
 export interface ToolResult {
   text: string
@@ -25,12 +25,12 @@ async function pointOf(tabId: number, a: Args, prefix = ""): Promise<B.Point> {
   const x = a[`${prefix}x`]
   const y = a[`${prefix}y`]
   if (typeof x === "number" && typeof y === "number") return B.fromShot(tabId, x, y)
-  throw new Error(`Cần ${prefix}ref hoặc ${prefix}x,${prefix}y`)
+  throw new Error(`${prefix}ref or ${prefix}x,${prefix}y is required`)
 }
 
 async function refuseSecretField(tabId: number): Promise<void> {
   const field = await B.focusedFieldKind(tabId)
-  if (field) throw new Error(`Ô đang chọn là ${field}. Agent không được tự nhập; hãy nhờ người dùng tự điền rồi gõ "tiếp tục".`)
+  if (field) throw new Error(`The focused field is ${field}. The agent must not type into it: ask the user to fill it in themselves and then say "continue".`)
 }
 
 export async function executeTool(tabs: SessionTabs, tabId: number, name: string, a: Args): Promise<ToolResult> {
@@ -41,18 +41,18 @@ export async function executeTool(tabs: SessionTabs, tabId: number, name: string
       return { text: await B.pageText(tabId), untrusted: true }
     case "screenshot": {
       const image = await B.screenshot(tabId)
-      return { text: `Đã chụp màn hình ${image.width}x${image.height}px (ảnh ở tin nhắn tiếp theo).`, image }
+      return { text: `Took a ${image.width}x${image.height}px screenshot (image in the next message).`, image }
     }
     case "click": {
       const p = await pointOf(tabId, a)
       const button = a.button === "right" || a.button === "middle" ? a.button : "left"
       await B.click(tabId, p.x, p.y, { button, clickCount: a.double ? 2 : 1 })
-      return { text: `Đã click ${has(a.ref) ? `ref [${a.ref}]` : `(${a.x}, ${a.y})`}.` }
+      return { text: `Clicked ${has(a.ref) ? `ref [${a.ref}]` : `(${a.x}, ${a.y})`}.` }
     }
     case "hover": {
       const p = await pointOf(tabId, a)
       await B.hover(tabId, p.x, p.y)
-      return { text: "Đã di chuột tới vị trí." }
+      return { text: "Moved the mouse there." }
     }
     case "type": {
       const text = String(a.text ?? "")
@@ -69,15 +69,15 @@ export async function executeTool(tabs: SessionTabs, tabId: number, name: string
       }
       await B.typeText(tabId, text)
       if (a.submit) await B.pressKey(tabId, "Enter")
-      return { text: `Đã gõ "${text.slice(0, 80)}"${a.submit ? " và nhấn Enter" : ""}.` }
+      return { text: `Typed "${text.slice(0, 80)}"${a.submit ? " and pressed Enter" : ""}.` }
     }
     case "key": {
       const combos = String(a.keys ?? "").split(/\s+/).filter(Boolean)
-      if (!combos.length) throw new Error("Cần keys.")
+      if (!combos.length) throw new Error("keys is required.")
       // Typing a password one key at a time (or pasting it) is still typing a password.
       if (keysWriteText(combos)) await refuseSecretField(tabId)
       for (const combo of combos) await B.pressKey(tabId, combo)
-      return { text: `Đã nhấn ${combos.join(" ")}.` }
+      return { text: `Pressed ${combos.join(" ")}.` }
     }
     case "scroll": {
       const p = has(a.ref) || typeof a.x === "number" ? await pointOf(tabId, a) : await B.viewportCenter(tabId)
@@ -85,17 +85,17 @@ export async function executeTool(tabs: SessionTabs, tabId: number, name: string
       const dirs: Record<string, [number, number]> = { down: [0, px], up: [0, -px], right: [px, 0], left: [-px, 0] }
       const [dx, dy] = dirs[String(a.direction)] ?? dirs.down
       await B.scroll(tabId, p.x, p.y, dx, dy)
-      return { text: `Đã cuộn ${a.direction} ${px}px.` }
+      return { text: `Scrolled ${a.direction} ${px}px.` }
     }
     case "drag": {
       const from = await pointOf(tabId, a, "from_")
       const to = await pointOf(tabId, a, "to_")
       await B.drag(tabId, from, to)
-      return { text: "Đã kéo thả." }
+      return { text: "Dragged and dropped." }
     }
     case "select_option": {
       const r = await B.selectOption(tabId, Number(a.ref), String(a.value ?? ""))
-      return { text: `Đã chọn "${r.selected}".`, untrusted: true }
+      return { text: `Selected "${r.selected}".`, untrusted: true }
     }
     case "navigate": {
       const url = String(a.url ?? "").trim()
@@ -106,17 +106,17 @@ export async function executeTool(tabs: SessionTabs, tabId: number, name: string
       await B.waitForLoad(tabId)
       const tab = await chrome.tabs.get(tabId)
       // Title and URL are set by the page.
-      return { text: `Đã mở: "${tab.title}" ${tab.url}`, untrusted: true }
+      return { text: `Opened: "${tab.title}" ${tab.url}`, untrusted: true }
     }
     case "tabs":
       return tabsTool(tabs, a)
     case "wait": {
       const s = Math.min(10, Math.max(0, Number(a.seconds ?? 1) || 0))
       await B.pause(tabId, s * 1000)
-      return { text: `Đã đợi ${s}s.` }
+      return { text: `Waited ${s}s.` }
     }
     default:
-      throw new Error(`Tool không tồn tại: ${name}`)
+      throw new Error(`Unknown tool: ${name}`)
   }
 }
 
@@ -126,18 +126,18 @@ export async function tabsTool(tabs: SessionTabs, a: Args): Promise<ToolResult> 
       return { text: await tabs.list(), untrusted: true }
     case "switch": {
       const t = await tabs.switchTo(Number(a.tab_id))
-      return { text: `Đã chuyển sang tab id=${t.id} "${t.title}"`, untrusted: true }
+      return { text: `Switched to tab id=${t.id} "${t.title}"`, untrusted: true }
     }
     case "new": {
       const t = await tabs.open(a.url)
-      return { text: `Đã mở tab mới id=${t.id} "${t.title}" ${t.url}`, untrusted: true }
+      return { text: `Opened new tab id=${t.id} "${t.title}" ${t.url}`, untrusted: true }
     }
     case "close": {
       const id = Number(a.tab_id ?? tabs.tabId)
       await tabs.close(id)
-      return { text: `Đã đóng tab ${id}` }
+      return { text: `Closed tab ${id}` }
     }
     default:
-      throw new Error(`action không hợp lệ: ${String(a.action)}`)
+      throw new Error(`Invalid action: ${String(a.action)}`)
   }
 }

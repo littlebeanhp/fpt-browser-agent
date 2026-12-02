@@ -1,10 +1,15 @@
-import { ChevronLeft } from "lucide-react"
+import { ChevronLeft, Languages } from "lucide-react"
 import { useEffect, useRef } from "react"
-import { useSettingsForm } from "../store/use-settings-form"
-import { ConnectionSection } from "./settings-connection"
-import { ModelSection, OptionsSection } from "./settings-model"
+import { Button } from "@/components/ui/button"
+import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select"
+import { LANGS, setLang, textOf, type Lang } from "@/shared/i18n"
+import { useI18n } from "@/sidepanel/lib/use-i18n"
+import { useSettingsForm } from "@/sidepanel/store/use-settings-form"
+import { ConnectionSection } from "@/sidepanel/components/settings-connection"
+import { ModelSection, OptionsSection } from "@/sidepanel/components/settings-model"
 
 export function SettingsView({ onClose, canClose }: { onClose: () => void; canClose: boolean }) {
+  const { t, lang } = useI18n()
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined)
   useEffect(() => () => clearTimeout(timer.current), [])
   // Close shortly after saving, so the "saved" confirmation is seen; cancelled if the view goes away first.
@@ -13,32 +18,42 @@ export function SettingsView({ onClose, canClose }: { onClose: () => void; canCl
     <div id="settings" className="flex min-h-0 flex-1 flex-col">
       <div className="flex items-center gap-1 px-3 pt-3">
         {canClose && (
-          <button type="button" id="closeSettings" className="icon-btn size-[26px]" onClick={onClose} aria-label="Quay lại">
-            <ChevronLeft size={16} />
-          </button>
+          <Button id="closeSettings" variant="ghost" size="icon-sm" onClick={onClose} aria-label={t("settings.back")}>
+            <ChevronLeft />
+          </Button>
         )}
-        <h2 className="text-base font-semibold">Cài đặt</h2>
+        <h2 className="text-base font-semibold">{t("settings.title")}</h2>
+        {/* Applies at once, independent of Save (which needs a verified connection). */}
+        <div className="ml-auto flex items-center gap-1.5 text-muted-foreground">
+          <Languages className="size-4" aria-hidden />
+          <NativeSelect id="language" size="sm" aria-label={t("settings.language")} value={lang} onChange={(e) => void setLang(e.target.value as Lang)}>
+            {LANGS.map((l) => (
+              <NativeSelectOption key={l.id} value={l.id}>
+                {l.label}
+              </NativeSelectOption>
+            ))}
+          </NativeSelect>
+        </div>
       </div>
-      {!canClose && <p className="px-3 pt-2 text-xs text-fg-2">Chọn provider LLM và nhập API key để bắt đầu. Bạn có thể đổi lại bất cứ lúc nào.</p>}
+      {!canClose && <p className="px-3 pt-2 text-xs text-foreground-2">{t("settings.intro")}</p>}
       <div className="flex flex-1 flex-col gap-3 overflow-y-auto p-3">
         <ConnectionSection f={f} />
         <ModelSection f={f} />
         <OptionsSection f={f} />
       </div>
-      <div className="flex items-center gap-3 border-t border-line bg-canvas p-3">
-        <span id="settingsStatus" className="flex-1 text-xs text-muted" role="status">
-          {f.status}
+      <div className="flex items-center gap-3 border-t bg-background p-3">
+        <span id="settingsStatus" className="flex-1 text-xs text-muted-foreground" role="status">
+          {textOf(f.status)}
         </span>
-        <button
-          type="button"
+        <Button
           id="saveSettings"
-          className="btn btn-primary min-w-[88px]"
+          className="min-w-[88px]"
           disabled={!f.canSave}
-          title={f.canSave ? undefined : "Kiểm tra kết nối thành công rồi mới lưu được"}
+          title={f.canSave ? undefined : t("settings.saveLocked")}
           onClick={() => void f.save()}
         >
-          Lưu
-        </button>
+          {t("settings.save")}
+        </Button>
       </div>
     </div>
   )

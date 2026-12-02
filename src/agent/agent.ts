@@ -1,14 +1,15 @@
 // One session's agent: its conversation, its tabs, and the plan → act → observe loop.
-import * as B from "../browser"
-import { endpointProblem, providerById } from "../shared/providers"
-import type { Settings } from "../shared/settings"
-import { closeDanglingCalls, forgetOldImages, toApiMessages, type Entry } from "./history"
-import { chatCompletion, parseArgs, type Usage } from "./llm-client"
-import { wrapUntrusted } from "./security"
-import { SessionTabs, type GroupColor } from "./session-tabs"
-import { systemPrompt } from "./system-prompt"
-import { executeTool, type ToolResult } from "./tool-executor"
-import { ACTIONS, toolsFor } from "./tool-schemas"
+import * as B from "@/browser"
+import { t } from "@/shared/i18n"
+import { endpointProblem, providerById } from "@/shared/providers"
+import type { Settings } from "@/shared/settings"
+import { closeDanglingCalls, forgetOldImages, toApiMessages, type Entry } from "@/agent/history"
+import { chatCompletion, parseArgs, type Usage } from "@/agent/llm-client"
+import { wrapUntrusted } from "@/agent/security"
+import { SessionTabs, type GroupColor } from "@/agent/session-tabs"
+import { LAST_STEP_NOTICE, stepBudget, systemPrompt } from "@/agent/system-prompt"
+import { executeTool, type ToolResult } from "@/agent/tool-executor"
+import { ACTIONS, toolsFor } from "@/agent/tool-schemas"
 
 const TOOL_TIMEOUT_MS = 45_000
 /** After a cancel, how long to wait for the cancelled tool to notice before moving on. */
@@ -70,25 +71,30 @@ export class Agent {
     const signal = controller.signal
     try {
       const settings = await this.opts.getSettings()
-      if (!settings.model || !settings.endpoint) throw new Error("Chưa cấu hình provider/model. Mở ⚙ Cài đặt.")
+      if (!settings.model || !settings.endpoint) throw new Error(t("agent.noModel"))
       if (!settings.apiKey && providerById(settings.provider)?.keyRequired !== false) {
-        throw new Error("Chưa có API key. Mở ⚙ Cài đặt để nhập.")
+        throw new Error(t("agent.noKey"))
       }
       const bad = endpointProblem(settings.endpoint)
-      if (bad) throw new Error(`${bad}. Mở ⚙ Cài đặt để sửa.`)
+      if (bad) throw new Error(t("agent.badEndpoint", { problem: bad }))
 
       const tab = await this.tabs.acquire()
-      if (!this.entries.length) this.entries.push({ kind: "system", content: systemPrompt(settings.vision) })
+      // Rebuilt every turn: vision / auto-screenshot may have changed in ⚙ since the conversation began.
+      const system = { kind: "system" as const, content: systemPrompt(settings) }
+      if (this.entries[0]?.kind === "system") this.entries[0] = system
+      else this.entries.unshift(system)
       // The tab's title and URL are set by the page: never part of the user's own words.
-      const context = wrapUntrusted(`Tab hiện tại: id=${tab.id} "${tab.title ?? ""}" ${tab.url ?? ""}`)
-      this.entries.push({ kind: "user", content: `${task}\n\n${context}` })
+      const context = wrapUntrusted(`Current tab: id=${tab.id} "${tab.title ?? ""}" ${tab.url ?? ""}`)
+      this.entries.push({ kind: "user", content: `${task}\n\n${context}\n${stepBudget(settings.maxSteps)}` })
       await B.showOverlay(tab.id!)
       const tools = toolsFor(settings.vision)
 
       for (let step = 1; step <= settings.maxSteps; step++) {
         signal.throwIfAborted()
         this.emit({ type: "thinking", step, maxSteps: settings.maxSteps })
-        const reply = await chatCompletion({ ...settings, messages: toApiMessages(this.entries), tools, signal })
+        const messages = toApiMessages(this.entries)
+        if (step === settings.maxSteps) messages.push({ role: "user", content: LAST_STEP_NOTICE })
+        const reply = await chatCompletion({ ...settings, messages, tools, signal })
         if (reply.usage) this.emit({ type: "usage", usage: reply.usage })
         this.entries.push({ kind: "assistant", content: reply.content, toolCalls: reply.toolCalls })
         if (reply.content) this.emit({ type: reply.toolCalls.length ? "note" : "answer", text: reply.content })
@@ -109,8 +115,8 @@ export class Agent {
           } catch (e) {
             if (signal.aborted) throw e
             const err = e as Error & { untrusted?: boolean }
-            const text = err?.name === "TimeoutError" ? `tool quá ${TOOL_TIMEOUT_MS / 1000}s không phản hồi` : String(err?.message ?? e)
-            this.emit({ type: "tool-done", id, ok: false, text: `LỖI: ${text}` })
+            const text = err?.name === "TimeoutError" ? `tool did not respond within ${TOOL_TIMEOUT_MS / 1000}s` : String(err?.message ?? e)
+            this.emit({ type: "tool-done", id, ok: false, text })
             this.entries.push({ kind: "tool", callId: call.id, text, untrusted: !!err?.untrusted, error: true })
           }
         }

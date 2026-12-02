@@ -1,6 +1,6 @@
 // The tabs one session owns: its working tab, its tab group, the tabs it opened, and the tabs it touched.
-import * as B from "../browser"
-import { safeUrl } from "./security"
+import * as B from "@/browser"
+import { safeUrl } from "@/agent/security"
 
 export type GroupColor = `${chrome.tabGroups.Color}`
 
@@ -45,11 +45,11 @@ export class SessionTabs {
    * decides (open a new tab or ask), instead of silently acting on whatever tab is in front.
    */
   async current(): Promise<number> {
-    if (this.tabId === undefined) throw new Error('Session chưa có tab. Dùng tabs action="new" để mở tab.')
+    if (this.tabId === undefined) throw new Error('This session has no tab yet. Use tabs action="new" to open one.')
     const tab = await chrome.tabs.get(this.tabId).catch(() => undefined)
     if (!tab) {
       this.tabId = undefined
-      throw new Error('Tab của session đã bị đóng. Dùng tabs action="new" để mở tab mới, hoặc dừng lại hỏi người dùng.')
+      throw new Error('The session tab was closed. Use tabs action="new" to open a new one, or stop and ask the user.')
     }
     return tab.id!
   }
@@ -89,14 +89,14 @@ export class SessionTabs {
       const mark = t.id === this.tabId ? "*" : this.isTabTaken(t.id!) ? "x" : " "
       return `${mark} id=${t.id} "${t.title}" ${t.url}`
     })
-    return `${rows.join("\n")}\n(* = tab của bạn, x = tab của session khác, không được dùng)`
+    return `${rows.join("\n")}\n(* = your tab, x = tab of another session, do not use)`
   }
 
   async switchTo(tabId: number): Promise<chrome.tabs.Tab> {
-    if (!Number.isInteger(tabId)) throw new Error("Cần tab_id.")
-    if (this.isTabTaken(tabId)) throw new Error(`Tab ${tabId} đang thuộc session khác.`)
+    if (!Number.isInteger(tabId)) throw new Error("tab_id is required.")
+    if (this.isTabTaken(tabId)) throw new Error(`Tab ${tabId} belongs to another session.`)
     const tab = await chrome.tabs.update(tabId, { active: true })
-    if (!tab) throw new Error(`Không chuyển được sang tab ${tabId}.`)
+    if (!tab) throw new Error(`Could not switch to tab ${tabId}.`)
     await this.adopt(tab)
     return tab
   }
@@ -111,7 +111,7 @@ export class SessionTabs {
 
   async close(tabId: number): Promise<void> {
     if (!this.opened.has(tabId)) {
-      throw new Error(`Chỉ được đóng tab do chính agent mở. Tab ${tabId} là của người dùng hoặc session khác.`)
+      throw new Error(`You can only close tabs you opened. Tab ${tabId} belongs to the user or another session.`)
     }
     await B.detach(tabId)
     await chrome.tabs.remove(tabId)

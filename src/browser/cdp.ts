@@ -1,7 +1,7 @@
 // chrome.debugger (Chrome DevTools Protocol) sessions, script injection, and per-tab cancellation.
-import { sleep } from "../shared/async"
+import { sleep } from "@/shared/async"
 
-export { sleep, withTimeout } from "../shared/async"
+export { sleep, withTimeout } from "@/shared/async"
 
 const PROTOCOL = "1.3"
 const attached = new Set<number>()
@@ -42,7 +42,7 @@ export async function attach(tabId: number): Promise<void> {
   } catch (e) {
     const msg = String((e as Error)?.message ?? e)
     if (!/already attached/i.test(msg)) {
-      throw new Error(`Không gắn được debugger vào tab (trang chrome:// hoặc Web Store không cho phép): ${msg}`)
+      throw new Error(`Cannot attach the debugger to this tab (chrome:// pages and the Web Store do not allow it): ${msg}`)
     }
   }
   attached.add(tabId)

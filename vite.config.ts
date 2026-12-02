@@ -6,6 +6,7 @@ import tailwindcss from "@tailwindcss/vite"
 // Two entries: the side panel page and the background service worker (fixed name: manifest points at it).
 export default defineConfig(({ mode }) => ({
   plugins: [react(), tailwindcss()],
+  resolve: { alias: { "@": resolve(import.meta.dirname, "src") } },
   base: "./",
   define: { __TEST_HOOKS__: JSON.stringify(mode === "test") },
   build: {
