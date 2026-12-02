@@ -63,7 +63,7 @@ export async function settingsTests(panel, { base, apiKey }) {
   check("no key → settings open automatically", f.open)
   check("API key field starts empty", f.key === "")
   check("providers = Token Factory, MKP, OpenRouter, Custom", JSON.stringify(f.providers) === JSON.stringify(["token-factory", "mkp", "openrouter", "custom"]), String(f.providers))
-  check("default max steps shown = 40", f.maxSteps === "40", f.maxSteps)
+  check("default max steps shown = 200", f.maxSteps === "200", f.maxSteps)
   check("model + save locked before connection check", f.modelDisabled && f.saveDisabled)
   check("custom endpoint field hidden for FPT", !f.customVisible)
   check("composer disabled until configured", (await panel.$("#input")) === null)

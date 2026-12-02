@@ -35,7 +35,7 @@ describe("settings", () => {
   it("clamps steps", () => {
     expect(clampSteps(999)).toBe(200)
     expect(clampSteps(1)).toBe(5)
-    expect(clampSteps("abc")).toBe(40)
+    expect(clampSteps("abc")).toBe(200)
   })
   it("keeps unknown vision as undefined", () => {
     expect(resolveSettings({ provider: "custom", customEndpoint: "https://h/v1" }, defaults).modelVision).toBeUndefined()

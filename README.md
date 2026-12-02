@@ -97,7 +97,7 @@ Settings (⚙) open automatically on first launch:
 2. **API key** → **Check connection**. A wrong key is reported as invalid.
 3. **Model** — selectable once the check passes; long lists get a **Filter models** box. For a custom server without
    `/models`, type the model ID and the extension sends one tiny request to confirm it.
-4. **Save** (enabled only after a successful check). Max steps defaults to 40 (range 5–200). The UI language applies
+4. **Save** (enabled only after a successful check). Max steps defaults to 200 (range 5–200). The UI language applies
    immediately and follows the browser language by default.
 
 Each provider keeps its own key; keys are stored only in `chrome.storage.local` on your machine. A default provider

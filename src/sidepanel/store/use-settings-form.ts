@@ -2,7 +2,7 @@
 // Model and Save stay locked until exactly what is in the form has passed the connection check.
 import { useCallback, useEffect, useRef, useState } from "react"
 import { PROVIDERS, providerById, toChatUrl, type ProviderId } from "@/shared/providers"
-import { clampSteps, getRawSettings, saveSettings, type Settings } from "@/shared/settings"
+import { clampSteps, DEFAULT_MAX_STEPS, getRawSettings, saveSettings, type Settings } from "@/shared/settings"
 import { t, textOf, type Text } from "@/shared/i18n"
 import { checkConnection, pickModel, type ModelInfo } from "@/sidepanel/lib/connection-check"
 
@@ -26,7 +26,7 @@ export function useSettingsForm(onSaved: () => void) {
   const [model, setModel] = useState("")
   const [conn, setConn] = useState<ConnState>({ kind: "idle", text: "" })
   const [verified, setVerified] = useState<string>()
-  const [options, setOptions] = useState({ vision: true, autoScreenshot: true, maxSteps: "40" })
+  const [options, setOptions] = useState({ vision: true, autoScreenshot: true, maxSteps: String(DEFAULT_MAX_STEPS) })
   const [status, setStatus] = useState<Text>("")
   const latest = useRef(form)
   latest.current = form

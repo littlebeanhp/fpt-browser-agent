@@ -1,7 +1,7 @@
 // Settings: stored in chrome.storage.local only. Each provider keeps its own key (keys[providerId]).
 import { PROVIDERS, providerById, toChatUrl, type ProviderId } from "@/shared/providers"
 
-export const DEFAULT_MAX_STEPS = 40
+export const DEFAULT_MAX_STEPS = 200
 export const MIN_STEPS = 5
 export const MAX_STEPS = 200
 

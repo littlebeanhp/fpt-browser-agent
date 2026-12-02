@@ -7,5 +7,5 @@ export const DEFAULTS = {
   model: "Qwen3.8-27B",
   vision: true, // send screenshots to the model (needs an image+text model)
   autoScreenshot: true, // attach a fresh screenshot after every action
-  maxSteps: 40,
+  maxSteps: 200,
 }
