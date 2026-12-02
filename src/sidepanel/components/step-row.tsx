@@ -1,9 +1,14 @@
 // One tool call in the activity timeline: icon, what it did, status, result details, screenshot.
 import {
-  ArrowDownUp, Camera, Check, FileText, Globe, Hand, Hourglass, Keyboard, ListChecks, LoaderCircle,
+  ArrowDownUp, Camera, Check, ChevronRight, FileText, Globe, Hand, Hourglass, Keyboard, ListChecks,
   MousePointer2, MousePointerClick, PanelsTopLeft, ScrollText, Wrench, X, type LucideIcon,
 } from "lucide-react"
 import { useState, type ReactNode } from "react"
+import { ChainOfThoughtImage, ChainOfThoughtStep, type ChainOfThoughtStepStatus } from "@/components/ai-elements/chain-of-thought"
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible"
+import { Kbd } from "@/components/ui/kbd"
+import { Spinner } from "@/components/ui/spinner"
+import { cn } from "@/lib/utils"
 import type { Step } from "../store/session-reducer"
 
 const ICONS: Record<string, LucideIcon> = {
@@ -25,7 +30,7 @@ export function describe(name: string, a: Record<string, unknown>): ReactNode {
     case "click": return <>{a.double ? "Double-click" : a.button === "right" ? "Click phải" : "Click"} <B>{at}</B></>
     case "hover": return <>Di chuột tới <B>{at}</B></>
     case "type": return <>Gõ <B>“{str(a.text)}”</B>{a.ref !== undefined && ` vào [${str(a.ref)}]`}{a.submit ? " rồi Enter" : ""}</>
-    case "key": return <>Nhấn <kbd>{str(a.keys)}</kbd></>
+    case "key": return <>Nhấn <Kbd>{str(a.keys)}</Kbd></>
     case "scroll": return <>Cuộn {str(a.direction, 10)}{at && ` tại ${at}`}</>
     case "drag": return "Kéo thả"
     case "select_option": return <>Chọn <B>{str(a.value)}</B> trong [{str(a.ref)}]</>
@@ -38,49 +43,49 @@ export function describe(name: string, a: Record<string, unknown>): ReactNode {
 
 const SAFE_IMAGE = /^data:image\/(jpeg|png);base64,/
 
-const ICON_TONE: Record<string, string> = {
-  running: "bg-accent-soft text-accent-fg",
-  ok: "bg-surface-2 text-fg-2",
-  fail: "bg-danger-soft text-danger",
+type ToolStatus = Extract<Step, { kind: "tool" }>["status"]
+const STATUS: Record<ToolStatus, ChainOfThoughtStepStatus> = { running: "active", ok: "complete", fail: "failed" }
+
+function Indicator({ status }: { status: ToolStatus }) {
+  if (status === "running") return <Spinner className="mt-0.5 size-3.5 text-primary" aria-label="đang chạy" />
+  return status === "ok" ? <Check className="mt-0.5 size-3.5 shrink-0 text-success" aria-label="xong" /> : <X className="mt-0.5 size-3.5 shrink-0 text-destructive" aria-label="lỗi" />
 }
-const STATUS_TONE: Record<string, string> = { running: "text-accent", ok: "text-ok", fail: "text-danger" }
 
 export function StepRow({ step }: { step: Step }) {
   const [big, setBig] = useState(false)
-  if (step.kind === "note") return <li className="step py-1 pl-[31px] text-xs text-fg-2 italic">{step.text}</li>
-  const Icon = ICONS[step.name] ?? Wrench
+  if (step.kind === "note") return <li className="step py-1 pl-8 text-xs text-foreground-2 italic">{step.text}</li>
   const showText = step.text && (step.status === "fail" || step.text.length > 90)
   return (
-    <li
-      className={`step relative flex gap-2 py-1.5 not-last:before:absolute not-last:before:top-7 not-last:before:-bottom-1 not-last:before:left-[11px] not-last:before:w-px not-last:before:bg-line not-last:before:content-['']`}
+    <ChainOfThoughtStep
+      className="step"
+      icon={ICONS[step.name] ?? Wrench}
+      label={describe(step.name, step.args)}
+      status={STATUS[step.status]}
+      indicator={<Indicator status={step.status} />}
     >
-      <span className={`grid size-[23px] shrink-0 place-items-center rounded-full ${ICON_TONE[step.status]}`} aria-hidden>
-        <Icon size={14} />
-      </span>
-      <div className="min-w-0 flex-1 pt-0.5">
-        <div className="flex items-start gap-2 text-xs break-words">
-          <span className="flex-1">{describe(step.name, step.args)}</span>
-          <span className={`inline-flex pt-[3px] ${STATUS_TONE[step.status]}`} aria-label={step.status === "running" ? "đang chạy" : step.status === "ok" ? "xong" : "lỗi"}>
-            {step.status === "running" ? <LoaderCircle size={13} className="animate-spin" /> : step.status === "ok" ? <Check size={13} /> : <X size={13} />}
-          </span>
-        </div>
-        {showText && (
-          <details className="mt-1 text-2xs" open={step.status === "fail"}>
-            <summary className="cursor-pointer text-muted">{step.status === "fail" ? "Chi tiết lỗi" : "Kết quả"}</summary>
-            <pre className="mt-1 max-h-48 overflow-auto rounded-md bg-surface-2 p-2 font-mono break-words whitespace-pre-wrap">{step.text!.slice(0, 6000)}</pre>
-          </details>
-        )}
-        {step.image && SAFE_IMAGE.test(step.image.dataUrl) && (
+      {showText && (
+        <Collapsible defaultOpen={step.status === "fail"} className="group/details">
+          <CollapsibleTrigger className="flex items-center gap-1 text-muted-foreground hover:text-foreground">
+            <ChevronRight className="size-3 transition-transform group-data-[state=open]/details:rotate-90" />
+            {step.status === "fail" ? "Chi tiết lỗi" : "Kết quả"}
+          </CollapsibleTrigger>
+          <CollapsibleContent>
+            <pre className="mt-1 max-h-48 overflow-auto rounded-md bg-muted p-2 font-mono text-[11px] break-words whitespace-pre-wrap">{step.text!.slice(0, 6000)}</pre>
+          </CollapsibleContent>
+        </Collapsible>
+      )}
+      {step.image && SAFE_IMAGE.test(step.image.dataUrl) && (
+        <ChainOfThoughtImage>
           <button
             type="button"
-            className={`mt-1.5 block overflow-hidden rounded-md border border-line ${big ? "w-full cursor-zoom-out" : "w-[168px] cursor-zoom-in"}`}
+            className={cn("block overflow-hidden rounded-md border", big ? "w-full cursor-zoom-out" : "w-[168px] cursor-zoom-in")}
             onClick={() => setBig(!big)}
             aria-label={big ? "Thu nhỏ ảnh" : "Phóng to ảnh"}
           >
             <img className="block h-auto w-full" src={step.image.dataUrl} alt={`Ảnh chụp màn hình ${step.image.width}×${step.image.height}`} />
           </button>
-        )}
-      </div>
-    </li>
+        </ChainOfThoughtImage>
+      )}
+    </ChainOfThoughtStep>
   )
 }

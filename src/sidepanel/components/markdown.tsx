@@ -1,5 +1,6 @@
 // Minimal Markdown → React elements (never innerHTML): fences, paragraphs, lists, **bold**, `code`, links.
 import { Fragment, type ReactNode } from "react"
+import { cn } from "@/lib/utils"
 
 const INLINE = /(`[^`]+`)|(\*\*[^*]+\*\*)|\[([^\]]+)\]\((https?:\/\/[^)\s]+)\)|(https?:\/\/[^\s<)]+)/g
 
@@ -14,7 +15,7 @@ function link(href: string, text: string, key: number) {
   return (
     <a key={key} href={href} target="_blank" rel="noopener noreferrer" title={href}>
       {text}
-      {text !== href && <span className="text-muted"> ({host})</span>}
+      {text !== href && <span className="text-muted-foreground"> ({host})</span>}
     </a>
   )
 }
@@ -55,10 +56,10 @@ function block(text: string, key: number): ReactNode {
   return <p key={key}>{withBreaks(text)}</p>
 }
 
-export function Markdown({ text }: { text: string }) {
+export function Markdown({ text, className }: { text: string; className?: string }) {
   const parts = text.split("```")
   return (
-    <div className="md">
+    <div className={cn("md", className)}>
       {parts.map((part, i) =>
         i % 2 ? (
           <pre key={i}>

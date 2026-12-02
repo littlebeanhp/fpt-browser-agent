@@ -1,13 +1,63 @@
 @import "tailwindcss";
+@import "tw-animate-css";
+@import "shadcn/tailwind.css";
 
-/* Design tokens: warm neutrals + FPT orange. Semantic colours switch with the system theme below, so
-   utilities like bg-surface / text-muted work in light and dark without dark: variants. */
-@theme {
+/* shadcn/ui tokens with the FPT palette: warm neutrals + FPT orange as primary. The theme follows the
+   system (Tailwind's default `dark:` variant is prefers-color-scheme), so no .dark class is needed. */
+:root {
+  --radius: 0.375rem;
+  --background: #fbfaf8;
+  --foreground: #1c1a17;
+  --foreground-2: #5c5750;
+  --card: #ffffff;
+  --card-foreground: var(--foreground);
+  --popover: #ffffff;
+  --popover-foreground: var(--foreground);
+  --primary: #f26b1d;
+  --primary-foreground: #ffffff;
+  --primary-soft: #fff0e5;
+  --primary-text: #b4470b;
+  --secondary: #f4f2ee;
+  --secondary-foreground: var(--foreground);
+  --muted: #f4f2ee;
+  --muted-foreground: #7a7369;
+  --accent: #ebe8e2;
+  --accent-foreground: var(--foreground);
+  --destructive: #c4372f;
+  --success: #2c8a4b;
+  --border: #e6e1da;
+  --input: #d4cec5;
+  --ring: #f26b1d;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --background: #161513;
+    --foreground: #eeeae4;
+    --foreground-2: #bcb5ab;
+    --card: #1f1d1a;
+    --popover: #282622;
+    --primary: #ff8a3d;
+    --primary-foreground: #1c1206;
+    --primary-soft: #3a2619;
+    --primary-text: #ffb07a;
+    --secondary: #282622;
+    --muted: #282622;
+    --muted-foreground: #948d83;
+    --accent: #322f2b;
+    --destructive: #ff7a70;
+    --success: #6fd391;
+    --border: #34312c;
+    --input: #46423c;
+    --ring: #ff8a3d;
+  }
+}
+
+@theme inline {
   --font-sans: "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-heading: var(--font-sans);
   --font-mono: ui-monospace, "SF Mono", "Cascadia Code", Menlo, Consolas, monospace;
 
-  --text-2xs: 0.6875rem;
-  --text-2xs--line-height: 1.45;
   --text-xs: 0.75rem;
   --text-xs--line-height: 1.5;
   --text-sm: 0.8125rem;
@@ -15,120 +65,71 @@
   --text-base: 0.9375rem;
   --text-base--line-height: 1.5;
 
-  --color-canvas: #fbfaf8;
-  --color-surface: #ffffff;
-  --color-surface-2: #f4f2ee;
-  --color-surface-3: #ebe8e2;
-  --color-line: #e6e1da;
-  --color-line-strong: #d4cec5;
-  --color-fg: #1c1a17;
-  --color-fg-2: #5c5750;
-  --color-muted: #8a8379;
-  --color-accent: #f26b1d;
-  --color-accent-hover: #d95a10;
-  --color-accent-soft: #fff0e5;
-  --color-accent-fg: #b4470b;
-  --color-on-accent: #ffffff;
-  --color-danger: #c4372f;
-  --color-danger-soft: #fdecea;
-  --color-ok: #2c8a4b;
-  --color-ok-soft: #e8f5ec;
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-foreground-2: var(--foreground-2);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-primary-soft: var(--primary-soft);
+  --color-primary-text: var(--primary-text);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-success: var(--success);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
 
-  --shadow-card: 0 1px 2px rgb(28 26 23 / 0.06);
-  --ease-out-quint: cubic-bezier(0.2, 0, 0, 1);
+  --radius-sm: calc(var(--radius) * 0.6);
+  --radius-md: calc(var(--radius) * 0.8);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) * 1.4);
+  --radius-2xl: calc(var(--radius) * 1.8);
 
-  --animate-fade-in: fade-in 200ms var(--ease-out-quint);
-  @keyframes fade-in {
+  --animate-shimmer: shimmer 2s linear infinite;
+  @keyframes shimmer {
     from {
-      opacity: 0;
-      transform: translateY(4px);
+      background-position: 100% center;
+    }
+    to {
+      background-position: 0% center;
     }
   }
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --color-canvas: #161513;
-    --color-surface: #1f1d1a;
-    --color-surface-2: #282622;
-    --color-surface-3: #322f2b;
-    --color-line: #34312c;
-    --color-line-strong: #46423c;
-    --color-fg: #eeeae4;
-    --color-fg-2: #bcb5ab;
-    --color-muted: #8c857b;
-    --color-accent: #ff8a3d;
-    --color-accent-hover: #ff9c5a;
-    --color-accent-soft: #3a2619;
-    --color-accent-fg: #ffb07a;
-    --color-on-accent: #1c1206;
-    --color-danger: #ff7a70;
-    --color-danger-soft: #3a1d1a;
-    --color-ok: #6fd391;
-    --color-ok-soft: #1a3022;
-    --shadow-card: 0 1px 2px rgb(0 0 0 / 0.4);
-  }
-}
-
 @layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
   html,
   body,
   #root {
     @apply h-full;
   }
   body {
-    @apply overflow-hidden bg-canvas font-sans text-sm text-fg antialiased;
+    @apply overflow-hidden bg-background font-sans text-sm text-foreground antialiased;
     color-scheme: light dark;
   }
-  button:not(:disabled) {
-    @apply cursor-pointer;
-  }
-  :focus-visible {
-    @apply outline-none ring-3 ring-accent/30;
+  button:not(:disabled),
+  [role="button"]:not(:disabled) {
+    cursor: pointer;
   }
   a {
-    @apply text-accent-fg underline-offset-2;
-  }
-  kbd {
-    @apply rounded border border-b-2 border-line-strong bg-surface px-1 font-mono text-[0.92em];
+    @apply text-primary-text underline-offset-2;
   }
   ::-webkit-scrollbar {
     @apply size-2.5;
   }
   ::-webkit-scrollbar-thumb {
-    @apply rounded-full border-3 border-canvas bg-surface-3;
-  }
-}
-
-/* Repeated control styles, usable with variants like any utility. */
-@utility field {
-  @apply h-[34px] w-full rounded-md border border-line-strong bg-surface px-3 transition-colors duration-150;
-  &:hover:not(:disabled) {
-    @apply border-muted;
-  }
-  &:focus-visible {
-    @apply border-accent;
-  }
-  &:disabled {
-    @apply bg-surface-2 opacity-70;
-  }
-}
-@utility btn {
-  @apply h-[34px] shrink-0 rounded-md border border-line-strong bg-surface px-3 font-semibold whitespace-nowrap transition-colors duration-150 disabled:opacity-50;
-  &:hover:not(:disabled) {
-    @apply bg-surface-2;
-  }
-}
-@utility btn-primary {
-  @apply border-accent bg-accent text-on-accent;
-  &:hover:not(:disabled) {
-    @apply border-accent-hover bg-accent-hover;
-  }
-}
-@utility icon-btn {
-  @apply inline-grid size-8 shrink-0 place-items-center rounded-md text-fg-2 transition-colors duration-150 disabled:opacity-40;
-  &:hover:not(:disabled) {
-    @apply bg-surface-3 text-fg;
+    @apply rounded-sm border-3 border-background bg-accent;
   }
 }
 
@@ -150,10 +151,10 @@
     @apply font-semibold;
   }
   .md :not(pre) > code {
-    @apply rounded bg-surface-2 px-1 font-mono text-[0.92em];
+    @apply rounded bg-muted px-1 font-mono text-[0.92em];
   }
   .md pre {
-    @apply overflow-x-auto rounded-lg bg-surface-2 p-3 font-mono text-xs;
+    @apply overflow-x-auto rounded-lg bg-muted p-3 font-mono text-xs;
   }
 }
 

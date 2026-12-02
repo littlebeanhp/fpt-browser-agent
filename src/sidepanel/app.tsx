@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react"
+import { TooltipProvider } from "@/components/ui/tooltip"
 import { getSettings, isConfigured, onSettingsChanged, type Settings } from "../shared/settings"
 import { AppHeader } from "./components/app-header"
 import { Composer } from "./components/composer"
@@ -28,6 +29,7 @@ export function App() {
   if (!session) return null
 
   return (
+    <TooltipProvider delayDuration={400}>
     <div className="app flex h-full min-w-[300px] flex-col">
       <AppHeader
         settings={settings}
@@ -46,5 +48,6 @@ export function App() {
         </>
       )}
     </div>
+    </TooltipProvider>
   )
 }

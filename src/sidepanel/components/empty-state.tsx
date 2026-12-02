@@ -1,4 +1,7 @@
 import { Bot, KeyRound, PanelsTopLeft, ShieldCheck } from "lucide-react"
+import { Suggestion, Suggestions } from "@/components/ai-elements/suggestion"
+import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty"
+import { Separator } from "@/components/ui/separator"
 
 const SUGGESTIONS = [
   "Tóm tắt trang này",
@@ -14,32 +17,30 @@ const FACTS = [
 
 export function EmptyState({ onPick }: { onPick: (text: string) => void }) {
   return (
-    <div className="flex flex-col items-center gap-3 px-5 pt-10 pb-5 text-center">
-      <div className="grid size-13 place-items-center rounded-2xl bg-accent-soft text-accent-fg" aria-hidden>
-        <Bot size={26} />
-      </div>
-      <h2 className="text-[17px] font-semibold tracking-tight">Giao việc cho agent</h2>
-      <p className="max-w-[300px] text-xs text-muted">Agent điều khiển Chrome như một người dùng: click, gõ, cuộn và kéo thả. Các session chạy song song.</p>
-      <div className="mt-2 flex w-full max-w-[340px] flex-col gap-1.5">
-        {SUGGESTIONS.map((s) => (
-          <button
-            key={s}
-            type="button"
-            className="rounded-lg border border-line bg-surface px-3 py-2 text-left text-xs transition-colors hover:border-accent hover:bg-accent-soft"
-            onClick={() => onPick(s)}
-          >
-            {s}
-          </button>
-        ))}
-      </div>
-      <ul className="mt-3 flex w-full max-w-[340px] flex-col gap-1.5 border-t border-line pt-3">
-        {FACTS.map(({ icon: Icon, text }) => (
-          <li key={text} className="flex gap-2 text-left text-2xs text-fg-2">
-            <Icon size={14} className="mt-0.5 shrink-0 text-muted" aria-hidden />
-            <span>{text}</span>
-          </li>
-        ))}
-      </ul>
-    </div>
+    <Empty className="justify-start gap-5 px-5 pt-10">
+      <EmptyHeader>
+        <EmptyMedia variant="icon" className="size-11 bg-primary-soft text-primary-text [&_svg:not([class*='size-'])]:size-6">
+          <Bot />
+        </EmptyMedia>
+        <EmptyTitle className="text-base font-semibold">Giao việc cho agent</EmptyTitle>
+        <EmptyDescription className="text-xs">Agent điều khiển Chrome như một người dùng: click, gõ, cuộn và kéo thả. Các session chạy song song.</EmptyDescription>
+      </EmptyHeader>
+      <EmptyContent className="max-w-[340px] gap-3">
+        <Suggestions>
+          {SUGGESTIONS.map((s) => (
+            <Suggestion key={s} suggestion={s} onClick={onPick} className="bg-card text-xs hover:border-primary/40 hover:bg-primary-soft" />
+          ))}
+        </Suggestions>
+        <Separator />
+        <ul className="flex w-full flex-col gap-1.5">
+          {FACTS.map(({ icon: Icon, text }) => (
+            <li key={text} className="flex gap-2 text-left text-[11px] text-foreground-2">
+              <Icon className="mt-0.5 size-3.5 shrink-0 text-muted-foreground" aria-hidden />
+              <span>{text}</span>
+            </li>
+          ))}
+        </ul>
+      </EmptyContent>
+    </Empty>
   )
 }
