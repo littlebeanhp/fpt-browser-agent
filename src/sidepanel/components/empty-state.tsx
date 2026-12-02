@@ -1,11 +1,19 @@
-import { Bot, KeyRound, PanelsTopLeft, ShieldCheck } from "lucide-react"
+import { Bot, CloudSun, FileText, KeyRound, Languages, Newspaper, PanelsTopLeft, ShieldCheck, ShoppingCart, Sparkles } from "lucide-react"
 import { Suggestion, Suggestions } from "@/components/ai-elements/suggestion"
 import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty"
 import { Separator } from "@/components/ui/separator"
 import type { MessageKey } from "@/shared/i18n"
 import { useI18n } from "@/sidepanel/lib/use-i18n"
 
-const SUGGESTIONS = ["empty.s1", "empty.s2", "empty.s3"] as const
+/** Short on purpose: one line each in the narrow panel. */
+const SUGGESTIONS: { icon: typeof Bot; text: MessageKey }[] = [
+  { icon: FileText, text: "empty.s1" },
+  { icon: Newspaper, text: "empty.s2" },
+  { icon: CloudSun, text: "empty.s3" },
+  { icon: Sparkles, text: "empty.s4" },
+  { icon: ShoppingCart, text: "empty.s5" },
+  { icon: Languages, text: "empty.s6" },
+]
 
 const FACTS: { icon: typeof Bot; text: MessageKey }[] = [
   { icon: PanelsTopLeft, text: "empty.f1" },
@@ -26,8 +34,17 @@ export function EmptyState({ onPick }: { onPick: (text: string) => void }) {
       </EmptyHeader>
       <EmptyContent className="max-w-[340px] gap-3">
         <Suggestions>
-          {SUGGESTIONS.map((s) => (
-            <Suggestion key={s} suggestion={t(s)} onClick={onPick} className="bg-card text-xs hover:border-primary/40 hover:bg-primary-soft" />
+          {SUGGESTIONS.map(({ icon: Icon, text }) => (
+            <Suggestion
+              key={text}
+              suggestion={t(text)}
+              onClick={onPick}
+              title={t(text)}
+              className="gap-2 bg-card text-xs whitespace-nowrap hover:border-primary/40 hover:bg-primary-soft"
+            >
+              <Icon className="size-3.5 shrink-0 text-muted-foreground" aria-hidden />
+              <span className="truncate">{t(text)}</span>
+            </Suggestion>
           ))}
         </Suggestions>
         <Separator />

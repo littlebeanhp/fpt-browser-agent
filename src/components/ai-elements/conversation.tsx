@@ -13,8 +13,10 @@ export const Conversation = ({ className, ...props }: ConversationProps) => (
 
 export type ConversationContentProps = ComponentProps<typeof StickToBottom.Content>
 
-export const ConversationContent = ({ className, ...props }: ConversationContentProps) => (
-  <StickToBottom.Content className={cn("flex flex-col gap-4 p-3", className)} {...props} />
+// The scroller's overflow is set here, not left to StickToBottom: it only sets it once, on mount, and a
+// conversation that starts on the empty state mounts this later — it would then never scroll.
+export const ConversationContent = ({ className, scrollClassName, ...props }: ConversationContentProps) => (
+  <StickToBottom.Content className={cn("flex flex-col gap-4 p-3", className)} scrollClassName={cn("overflow-y-auto", scrollClassName)} {...props} />
 )
 
 export const ConversationScrollButton = ({ className, ...props }: ComponentProps<typeof Button>) => {

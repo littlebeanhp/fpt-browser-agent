@@ -54,6 +54,9 @@ try {
   await panel.waitForFunction(() => !document.getElementById("stop") && document.querySelector('[data-kind="assistant"]'), { timeout: 30000 })
   const answer = await panel.evaluate(() => [...document.querySelectorAll('[data-kind="assistant"]')].map((e) => e.innerText).join(" | "))
   check("Custom provider: agent answer comes from the custom endpoint", answer.includes("MOCK_OK"), answer)
+  // A chat that starts on the empty state must still scroll once messages arrive.
+  const scroller = await panel.evaluate(() => getComputedStyle(document.querySelector(".thread").parentElement).overflowY)
+  check("conversation scrolls after the first message", scroller === "auto", scroller)
   const call = mockCalls.at(-1)
   check("Custom provider: right model, key and tools sent", call?.model === "mock-model" && call?.auth === "Bearer good-key" && call?.tools > 5, JSON.stringify({ ...call, messages: undefined }))
   check("Custom provider: no OpenRouter header leaked", call?.title === undefined)
