@@ -3,75 +3,11 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="light dark" />
     <title>FPT Browser Agent</title>
-    <link rel="stylesheet" href="sidepanel.css" />
   </head>
   <body>
-    <header>
-      <div class="brand"><img src="icons/icon-32.png" alt="" /> <span>Browser Agent</span></div>
-      <div class="actions">
-        <button id="clearChat" class="icon" title="Xoá lịch sử session này">🗑</button>
-        <button id="openSettings" class="icon" title="Cài đặt">⚙</button>
-      </div>
-    </header>
-
-    <nav id="sessions">
-      <div id="sessionList"></div>
-      <button id="newSession" class="small" title="Session mới (dùng tab riêng)">＋ Session</button>
-    </nav>
-
-    <section id="settings" hidden>
-      <h2>Cài đặt</h2>
-      <label>1. Provider
-        <select id="provider"></select>
-      </label>
-      <label id="customRow" hidden>Endpoint (OpenAI-compatible)
-        <input id="customEndpoint" type="url" spellcheck="false" placeholder="https://api.example.com/v1" />
-        <small class="muted">Base URL …/v1 hoặc đầy đủ …/chat/completions. Bắt buộc https:// (http chỉ cho localhost).</small>
-      </label>
-      <label>2. API key <span id="keyOptional" class="muted" hidden>(bỏ trống nếu server không cần)</span>
-        <div class="row">
-          <input id="apiKey" type="password" spellcheck="false" autocomplete="off" placeholder="sk-…" />
-          <button id="testConn" class="small" type="button">Kiểm tra kết nối</button>
-        </div>
-      </label>
-      <div id="connStatus" class="muted"></div>
-      <label>3. Model
-        <input id="modelFilter" type="search" spellcheck="false" placeholder="Lọc model…" hidden />
-        <select id="model" disabled></select>
-        <input id="modelManual" type="text" spellcheck="false" placeholder="Nhập model ID (server không có /models)" hidden />
-      </label>
-      <label class="check"><input id="vision" type="checkbox" /> Gửi ảnh chụp màn hình cho model (cần model image+text)</label>
-      <label class="check"><input id="autoScreenshot" type="checkbox" /> Tự chụp màn hình sau mỗi thao tác</label>
-      <label>Số bước tối đa mỗi yêu cầu (mặc định 40, từ 5 đến 200)
-        <input id="maxSteps" type="number" min="5" max="200" step="1" />
-      </label>
-      <div class="row end">
-        <span id="settingsStatus" class="muted"></span>
-        <button id="saveSettings" class="primary" disabled title="Kiểm tra kết nối thành công rồi mới lưu được">Lưu</button>
-      </div>
-    </section>
-
-    <div id="logs"></div>
-    <template id="emptyTpl">
-      <div class="empty">
-        <p><b>Agent điều khiển Chrome của bạn.</b> Mỗi session làm việc trên tab riêng (nhóm tab cùng màu), các session chạy song song được.</p>
-        <p class="muted">Thử:</p>
-        <button class="suggest">Mở news.ycombinator.com và cho tôi biết 3 bài top</button>
-        <button class="suggest">Tìm trên Google thời tiết Hà Nội hôm nay</button>
-        <button class="suggest">Tóm tắt trang này</button>
-      </div>
-    </template>
-
-    <footer>
-      <div id="status" class="muted"></div>
-      <form id="form">
-        <textarea id="input" rows="2" placeholder="Bảo agent làm gì đó… (Enter để gửi, Shift+Enter xuống dòng)"></textarea>
-        <button id="send" class="primary" type="submit">Gửi</button>
-        <button id="stop" class="danger" type="button" hidden>Dừng</button>
-      </form>
-    </footer>
-
-    <script type="module" src="sidepanel.js"></script>
+    <div id="root"></div>
+    <script type="module" src="/src/sidepanel/main.tsx"></script>
   </body>
 </html>

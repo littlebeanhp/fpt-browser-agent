@@ -12,8 +12,8 @@ trong extension.
 
 ## Cài đặt
 
-1. Mở `chrome://extensions` và bật **Developer mode**.
-2. Bấm **Load unpacked** rồi chọn thư mục này (`fpt-browser-agent/`).
+1. Build: `npm install && npm run build` (Node 20+). Kết quả nằm ở `dist/`.
+2. Mở `chrome://extensions`, bật **Developer mode**, bấm **Load unpacked** rồi chọn thư mục `dist/`.
 3. Bấm icon cam trên thanh công cụ (hoặc nhấn `Ctrl+Shift+E`) để mở side panel.
 4. Lần đầu mở, ⚙ Cài đặt tự hiện ra:
    1. **Provider:**
@@ -34,8 +34,25 @@ trong extension.
    `chrome.storage.local` của máy bạn, không nằm trong file nào của extension. Số bước tối đa mặc định là 40
    (giới hạn 5–200).
 
-Provider và model mặc định lấy từ `config.js` (tuỳ chọn, copy từ `config.example.js`). Extension không bao giờ đọc
-API key từ `config.js`, nên gói hay chia sẻ thư mục này không làm lộ key.
+Provider và model mặc định lấy từ `public/config.js` (tuỳ chọn, copy từ `config.example.js`, rồi build lại).
+Extension không bao giờ đọc API key từ `config.js`, nên gói hay chia sẻ thư mục này không làm lộ key.
+
+## Phát triển
+
+Stack: React 19 + Vite 8 + TypeScript + Tailwind CSS v4 (token màu sáng/tối trong `@theme`,
+`src/sidepanel/styles/app.css`). Không dùng plugin CRX: Vite build hai entry (`sidepanel.html` và
+`src/background/index.ts` → `background.js`), `public/` (manifest, icon) được copy nguyên vào `dist/`.
+
+| Thư mục | Vai trò |
+|---|---|
+| `src/browser/` | Điều khiển trình duyệt: CDP (chuột, phím, screenshot), snapshot DOM, overlay, chặn ô nhạy cảm |
+| `src/agent/` | Tool schema, system prompt, vòng lặp agent, client LLM, lịch sử (nén ảnh và kết quả cũ), quản lý tab |
+| `src/shared/` | Provider, settings (`chrome.storage.local`) |
+| `src/sidepanel/` | UI React: store session, form cài đặt, component, CSS token sáng/tối |
+| `src/background/` | Mở side panel; gỡ debugger và overlay khi panel đóng |
+
+`npm run dev` build lại khi file thay đổi (reload extension trong `chrome://extensions`). `npm run typecheck`,
+`npm test` (unit test, vitest).
 
 ## Bảo mật
 
@@ -46,12 +63,14 @@ API key từ `config.js`, nên gói hay chia sẻ thư mục này không làm l�
   không kiểm tra key.
 - Agent chỉ được mở URL `http(s)`. Các dạng `javascript:`, `data:`, `file:`, `chrome://`, `chrome-extension://`
   đều bị chặn.
-- Agent không được gõ hay dán vào ô mật khẩu, ô OTP/2FA hay ô thông tin thẻ, và giá trị của các ô này bị ẩn khi
-  đọc trang.
-- Nội dung trang gửi cho model được bọc trong `<untrusted_web_content>`, và model được dặn không làm theo chỉ dẫn
-  nằm trong đó (chống prompt injection).
-- Mọi dữ liệu từ model đều được escape trước khi hiển thị. CSP chặn script inline và script từ nguồn ngoài.
-- Khi đóng side panel, debugger được gỡ khỏi mọi tab.
+- Agent không được gõ hay dán vào ô mật khẩu, ô OTP/2FA hay ô thông tin thẻ, kể cả khi ô nằm trong iframe (form
+  đăng nhập SSO, cổng thanh toán), và giá trị của các ô này bị ẩn khi đọc trang.
+- Mọi dữ liệu đến từ trang (nội dung, tiêu đề và URL tab, danh sách option, kết quả điều hướng) gửi cho model đều
+  được bọc trong `<untrusted_web_content>`, và model được dặn không làm theo chỉ dẫn nằm trong đó (chống prompt
+  injection).
+- UI render bằng React, không dùng `innerHTML`; markdown của model được dựng thành phần tử React. CSP chặn script
+  inline và script từ nguồn ngoài.
+- Khi đóng side panel, debugger và overlay được gỡ khỏi mọi tab (background làm nốt nếu panel đóng đột ngột).
 
 ## Agent làm được gì
 
@@ -82,6 +101,9 @@ Tab chạy nền đôi khi không chụp màn hình được qua CDP. Khi đó a
 trả lại tab bạn đang xem. Muốn các session không giật tab qua lại, hãy kéo mỗi nhóm tab ra một cửa sổ riêng, hoặc
 dùng model chỉ text.
 
+Agent chỉ đóng được tab do chính nó mở. Nếu bạn đóng tab của một session đang chạy, agent báo lỗi và tự mở tab mới
+hoặc hỏi bạn, chứ không chuyển sang thao tác trên tab khác. Nút Dừng (hoặc Esc) huỷ ngay thao tác đang chạy.
+
 Một số quy tắc an toàn nằm trong system prompt. Nội dung trang web được coi là dữ liệu, không phải chỉ thị. Agent
 dừng lại hỏi bạn trước khi thanh toán, gửi tin nhắn, đăng bài hay xoá dữ liệu. Agent không tự nhập mật khẩu hay
 OTP: khi gặp đăng nhập, 2FA hoặc captcha, bạn tự làm rồi gõ "tiếp tục".
@@ -99,30 +121,34 @@ không ghi `tools` nhưng có thể vẫn gọi tool được, vd `DeepSeek-V4.1
 - Khi agent đang gắn debugger, Chrome hiện thanh vàng "… started debugging this browser". Đây là hành vi bắt buộc
   của Chrome, Claude in Chrome cũng vậy.
 - Phần tử bên trong iframe không có ref. Agent click chúng bằng toạ độ trong ảnh chụp (CDP vẫn gửi sự kiện vào iframe).
+- Kết quả tool cũ được rút gọn và chỉ giữ 2 ảnh gần nhất, để hội thoại dài không vượt context của model.
 - Lịch sử hội thoại và các session mất khi đóng side panel. Mỗi cửa sổ Chrome có side panel và danh sách session
   riêng.
 
 ## Kiểm thử
 
-Test cần Chrome for Testing (~450 MB) và puppeteer-core (~40 MB). Cả hai được tải vào `test/` và nằm trong
-`.gitignore`, xoá đi khi không dùng nữa cũng được. Chrome bản thường không dùng được vì nó chặn `--load-extension`.
-
-Windows (PowerShell):
-
-```powershell
-cd test
-npm install
-npx @puppeteer/browsers install chrome@stable --path "$PWD\.chrome"   # in ra đường dẫn chrome.exe
-
-# Chỉ kiểm tra extension, không gọi LLM:
-node e2e.mjs "<đường dẫn chrome.exe>"
-
-# Có chạy agent thật (key truyền qua biến môi trường, không ghi vào file):
-$env:FPT_API_KEY = "<key Token Factory>"
-node e2e.mjs "<đường dẫn chrome.exe>" --llm
-# Tuỳ chọn: $env:FPT_MODEL = "DeepSeek-V4.1-Flash-cyberops-2"
+```bash
+npm test                 # unit test (vitest)
+npm run chrome           # tải Chrome for Testing (~450 MB) vào test/.chrome (đã gitignore)
+npm run e2e              # build dist/ + dist-test/, chạy e2e với mock API, không gọi LLM thật
+FPT_API_KEY=... npm run e2e:llm   # thêm một tác vụ thật qua FPT Token Factory (tuỳ chọn FPT_MODEL)
 ```
 
-Linux/macOS: `npm run chrome`, `npm test`, `npm run test:llm` (đặt `FPT_API_KEY` trước).
+E2E dùng bản build `--mode test` (`dist-test/`), bản này mở các hook nội bộ cho test. Bản `dist/` để phát hành không
+chứa các hook đó (test có kiểm tra). Chrome bản thường không dùng được vì nó chặn `--load-extension`. Trên Windows
+truyền đường dẫn `chrome.exe` làm tham số: `node test/e2e.mjs "<path>"`.
 
-Xoá các file đã tải: `Remove-Item -Recurse -Force test\.chrome, test\node_modules, test\out`.
+## Phát hành
+
+Workflow `.github/workflows/release.yml` chỉ chạy khi push tag `v*`. Nó chạy typecheck, unit test và e2e (mock
+API), đóng gói `dist/` thành `fpt-browser-agent-<version>.zip`, rồi tạo GitHub Release kèm file đó. File zip dùng
+được cho Chrome Web Store và cho Load unpacked (giải nén trước).
+
+```bash
+# 1. Tăng version ở cả package.json và public/manifest.json (phải trùng nhau)
+# 2. Commit, rồi:
+git tag v0.3.0 && git push origin v0.3.0
+```
+
+Tag lệch version thì workflow dừng ngay (`scripts/check-version.mjs`). Tag có hậu tố (`v0.4.0-rc.1`, khi đó
+package.json là `0.4.0-rc.1`, manifest là `0.4.0`) được tạo thành pre-release.
