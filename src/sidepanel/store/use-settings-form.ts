@@ -1,11 +1,12 @@
-// ⚙ form state: provider (+ endpoint) → key → "Kiểm tra kết nối" → model → Lưu.
-// Model and Lưu stay locked until exactly what is in the form has passed the connection check.
+// ⚙ form state: provider (+ endpoint) → key → "Check connection" → model → Save.
+// Model and Save stay locked until exactly what is in the form has passed the connection check.
 import { useCallback, useEffect, useRef, useState } from "react"
 import { PROVIDERS, providerById, toChatUrl, type ProviderId } from "../../shared/providers"
 import { clampSteps, getRawSettings, saveSettings, type Settings } from "../../shared/settings"
+import { t, textOf, type Text } from "../../shared/i18n"
 import { checkConnection, pickModel, type ModelInfo } from "../lib/connection-check"
 
-export type ConnState = { kind: "idle" | "checking" | "good" | "bad"; text: string }
+export type ConnState = { kind: "idle" | "checking" | "good" | "bad"; text: Text }
 
 interface Form {
   provider: ProviderId
@@ -26,7 +27,7 @@ export function useSettingsForm(onSaved: () => void) {
   const [conn, setConn] = useState<ConnState>({ kind: "idle", text: "" })
   const [verified, setVerified] = useState<string>()
   const [options, setOptions] = useState({ vision: true, autoScreenshot: true, maxSteps: "40" })
-  const [status, setStatus] = useState("")
+  const [status, setStatus] = useState<Text>("")
   const latest = useRef(form)
   latest.current = form
 
@@ -38,13 +39,13 @@ export function useSettingsForm(onSaved: () => void) {
     const p = providerById(f.provider) ?? PROVIDERS[0]
     const endpoint = p.id === "custom" ? toChatUrl(f.customEndpoint) : p.url
     setVerified(undefined)
-    setConn({ kind: "checking", text: "Đang kiểm tra…" })
+    setConn({ kind: "checking", text: () => t("form.checking") })
     const res = await checkConnection({ provider: p, endpoint, apiKey: f.apiKey.trim(), manual: f.manual ? f.manualModel.trim() : "" })
     if (sig(latest.current) !== sig(f)) return // the form changed while we waited
     if (!res.ok) {
       if (res.needManual) setFormState((x) => ({ ...x, manual: true }))
       if (!f.manual) setModels([])
-      setConn({ kind: "bad", text: `Không kết nối được: ${res.message}` })
+      setConn({ kind: "bad", text: () => t("form.failed", { reason: textOf(res.message) }) })
       return
     }
     if (!f.manual) {
@@ -70,7 +71,7 @@ export function useSettingsForm(onSaved: () => void) {
     if (ready) await test(f, s.model)
     else {
       setVerified(undefined)
-      setConn({ kind: "idle", text: s.provider === "custom" ? "Nhập endpoint rồi bấm Kiểm tra kết nối." : "Nhập API key rồi bấm Kiểm tra kết nối." })
+      setConn({ kind: "idle", text: () => t(s.provider === "custom" ? "form.enterEndpoint" : "form.enterKey") })
     }
   }, [test])
 
@@ -79,7 +80,7 @@ export function useSettingsForm(onSaved: () => void) {
   }, [load])
 
   /** Edits that change what was verified: lock model + save again. */
-  const edit = (patch: Partial<Form>, message: string) => {
+  const edit = (patch: Partial<Form>, message: Text) => {
     const next = { ...latest.current, ...patch }
     setFormState(next)
     latest.current = next
@@ -89,11 +90,11 @@ export function useSettingsForm(onSaved: () => void) {
   }
 
   const setProvider = (id: ProviderId) =>
-    edit({ provider: id, apiKey: saved?.keys[id] ?? "", manual: false }, "Bấm Kiểm tra kết nối để tải model của provider này.")
+    edit({ provider: id, apiKey: saved?.keys[id] ?? "", manual: false }, () => t("form.providerChanged"))
 
   const save = async () => {
     if (!isVerified || !chosenModel) {
-      setStatus("Hãy kiểm tra kết nối thành công trước.")
+      setStatus(() => () => t("form.verifyFirst")) // updater returning the lazy message
       return
     }
     const maxSteps = clampSteps(options.maxSteps)
@@ -113,7 +114,7 @@ export function useSettingsForm(onSaved: () => void) {
     })
     setOptions((o) => ({ ...o, maxSteps: String(maxSteps) }))
     setSaved(await getRawSettings())
-    setStatus("Đã lưu. Áp dụng cho lượt gửi tiếp theo của mọi session.")
+    setStatus(() => () => t("form.saved"))
     onSaved()
   }
 
@@ -129,9 +130,9 @@ export function useSettingsForm(onSaved: () => void) {
     canSave: isVerified && !!chosenModel,
     save,
     setProvider,
-    setEndpoint: (v: string) => edit({ customEndpoint: v, manual: false }, "Endpoint đã thay đổi: bấm Kiểm tra kết nối."),
-    setApiKey: (v: string) => edit({ apiKey: v }, "Key đã thay đổi: bấm Kiểm tra kết nối."),
-    setManualModel: (v: string) => edit({ manualModel: v }, "Bấm Kiểm tra kết nối để thử model này."),
+    setEndpoint: (v: string) => edit({ customEndpoint: v, manual: false }, () => t("form.endpointChanged")),
+    setApiKey: (v: string) => edit({ apiKey: v }, () => t("form.keyChanged")),
+    setManualModel: (v: string) => edit({ manualModel: v }, () => t("form.manualChanged")),
     setModel,
     setOptions,
     test: () => test(form, model || saved?.model),

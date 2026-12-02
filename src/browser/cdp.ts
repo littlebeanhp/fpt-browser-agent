@@ -42,7 +42,7 @@ export async function attach(tabId: number): Promise<void> {
   } catch (e) {
     const msg = String((e as Error)?.message ?? e)
     if (!/already attached/i.test(msg)) {
-      throw new Error(`Không gắn được debugger vào tab (trang chrome:// hoặc Web Store không cho phép): ${msg}`)
+      throw new Error(`Cannot attach the debugger to this tab (chrome:// pages and the Web Store do not allow it): ${msg}`)
     }
   }
   attached.add(tabId)

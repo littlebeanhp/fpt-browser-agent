@@ -10,7 +10,7 @@ describe("safeUrl", () => {
     "blocks %s",
     (url) => expect(() => safeUrl(url)).toThrow(),
   )
-  it("blocks credentials in URL", () => expect(() => safeUrl("https://u:p@example.com")).toThrow(/đăng nhập/))
+  it("blocks credentials in URL", () => expect(() => safeUrl("https://u:p@example.com")).toThrow(/credentials/))
   it("adds https to bare hosts", () => expect(safeUrl("example.com/a")).toBe("https://example.com/a"))
   it("keeps about:blank", () => expect(safeUrl("")).toBe("about:blank"))
 })
@@ -18,7 +18,7 @@ describe("safeUrl", () => {
 describe("text guards", () => {
   it("rejects script URLs and over-long text", () => {
     expect(() => checkTypedText(" javascript:alert(1)")).toThrow()
-    expect(() => checkTypedText("x".repeat(5001))).toThrow(/quá dài/)
+    expect(() => checkTypedText("x".repeat(5001))).toThrow(/too long/)
     expect(() => checkTypedText("Xin chào")).not.toThrow()
   })
   it("treats single characters and paste as writing", () => {
@@ -66,11 +66,11 @@ describe("toApiMessages", () => {
 
   it("wraps page-derived errors, not the agent's own", () => {
     const msgs = toApiMessages([
-      { kind: "tool", callId: "a", text: "Không có option x. Các option: EVIL", untrusted: true, error: true },
-      { kind: "tool", callId: "b", text: "Ô đang chọn là ô mật khẩu", untrusted: false, error: true },
+      { kind: "tool", callId: "a", text: "No option x. Options: EVIL", untrusted: true, error: true },
+      { kind: "tool", callId: "b", text: "The focused field is a password field", untrusted: false, error: true },
     ])
-    expect(msgs[0].content).toMatch(/^LỖI: <untrusted_web_content>/)
-    expect(msgs[1].content).toBe("LỖI: Ô đang chọn là ô mật khẩu")
+    expect(msgs[0].content).toMatch(/^ERROR: <untrusted_web_content>/)
+    expect(msgs[1].content).toBe("ERROR: The focused field is a password field")
   })
 
   it("sends assistant tool calls with null content", () => {
@@ -101,7 +101,7 @@ describe("review fixes", () => {
   })
   it("parseArgs refuses truncated JSON instead of running with {}", async () => {
     const { parseArgs } = await import("./llm-client")
-    expect(parseArgs('{"url":"https://exa')).toMatch(/không phải JSON/)
+    expect(parseArgs('{"url":"https://exa')).toMatch(/not valid JSON/)
     expect(parseArgs("")).toEqual({})
     expect(parseArgs('{"ref":3}')).toEqual({ ref: 3 })
   })

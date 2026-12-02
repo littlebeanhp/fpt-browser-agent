@@ -7,21 +7,24 @@ import { Button } from "@/components/ui/button"
 import type { SessionView } from "../store/session-reducer"
 import { store } from "../store/session-store"
 import { Tip } from "./tip"
+import { t } from "../../shared/i18n"
+import { useI18n } from "../lib/use-i18n"
 
-function statusText(s: SessionView): string {
+function statusText(s: SessionView, lang: string): string {
   if (s.running) {
-    const step = s.step ? ` · bước ${s.step}/${s.maxSteps}` : ""
-    return `${s.phase === "acting" ? "Đang thao tác" : "Đang suy nghĩ"}${step}`
+    const step = s.step ? ` · ${t("composer.step", { step: s.step, max: s.maxSteps })}` : ""
+    return `${t(s.phase === "acting" ? "composer.acting" : "composer.thinking")}${step}`
   }
-  if (s.usage.prompt) return `Token: ${s.usage.prompt.toLocaleString("vi-VN")} vào · ${s.usage.completion.toLocaleString("vi-VN")} ra`
+  if (s.usage.prompt) return t("composer.tokens", { in: s.usage.prompt.toLocaleString(lang), out: s.usage.completion.toLocaleString(lang) })
   return ""
 }
 
 export function Composer({ session, disabled }: { session: SessionView; disabled: boolean }) {
+  const { t, lang } = useI18n()
   const [text, setText] = useState("")
   const ref = useRef<HTMLTextAreaElement>(null)
   const running = session.running
-  const status = statusText(session)
+  const status = statusText(session, lang)
 
   useLayoutEffect(() => {
     if (!running) ref.current?.focus()
@@ -45,13 +48,13 @@ export function Composer({ session, disabled }: { session: SessionView; disabled
           value={text}
           onChange={(e) => setText(e.target.value)}
           onKeyDown={(e) => e.key === "Escape" && running && store.stop(session.n)}
-          placeholder={disabled ? "Cấu hình provider trong ⚙ để bắt đầu" : "Bảo agent làm gì đó… (Shift+Enter xuống dòng)"}
-          aria-label="Yêu cầu cho agent"
+          placeholder={t(disabled ? "composer.placeholderSetup" : "composer.placeholder")}
+          aria-label={t("composer.inputLabel")}
           disabled={disabled}
         />
         <PromptInputFooter>
           <PromptInputTools className="min-w-0 flex-1">
-            <Tip label={session.tab ? `Chuyển tới tab: ${session.tab.title}` : "Agent sẽ dùng tab đang mở"} side="top">
+            <Tip label={session.tab ? t("composer.tabTip", { title: session.tab.title }) : t("composer.tabNoneTip")} side="top">
               <Button
                 id="tabChip"
                 type="button"
@@ -62,23 +65,23 @@ export function Composer({ session, disabled }: { session: SessionView; disabled
                 onClick={() => store.select(session.n, true)}
               >
                 <Globe aria-hidden />
-                <span className="truncate">{session.tab ? session.tab.title : "Sẽ dùng tab đang mở"}</span>
+                <span className="truncate">{session.tab ? session.tab.title : t("composer.tabNone")}</span>
               </Button>
             </Tip>
           </PromptInputTools>
-          <Tip label={running ? "Dừng (Esc)" : "Gửi (Enter)"} side="top">
+          <Tip label={t(running ? "composer.stop" : "composer.send")} side="top">
             <PromptInputSubmit
               key={running ? "stop" : "send"}
               id={running ? "stop" : "send"}
               status={running ? "streaming" : "ready"}
               onStop={() => store.stop(session.n)}
               disabled={!running && (disabled || !text.trim())}
-              aria-label={running ? "Dừng (Esc)" : "Gửi (Enter)"}
+              aria-label={t(running ? "composer.stop" : "composer.send")}
             />
           </Tip>
         </PromptInputFooter>
       </PromptInput>
-      <p className="mt-1.5 text-center text-[11px] text-muted-foreground">Agent có thể nhầm. Hãy kiểm tra kết quả quan trọng.</p>
+      <p className="mt-1.5 text-center text-[11px] text-muted-foreground">{t("composer.disclaimer")}</p>
     </footer>
   )
 }

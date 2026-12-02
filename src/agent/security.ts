@@ -23,20 +23,20 @@ export function safeUrl(raw: unknown): string {
   try {
     u = new URL(withScheme)
   } catch {
-    throw new Error(`URL không hợp lệ: ${s.slice(0, 200)}`)
+    throw new Error(`Invalid URL: ${s.slice(0, 200)}`)
   }
   if (u.protocol !== "https:" && u.protocol !== "http:") {
-    throw new Error(`Không cho phép mở URL dạng "${u.protocol}". Chỉ http(s).`)
+    throw new Error(`Opening "${u.protocol}" URLs is not allowed. Only http(s).`)
   }
-  if (u.username || u.password) throw new Error("Không cho phép URL chứa thông tin đăng nhập.")
+  if (u.username || u.password) throw new Error("URLs containing credentials are not allowed.")
   return u.href
 }
 
 /** Text the agent may type: bounded, and never a script or privileged URL. */
 export function checkTypedText(text: string): void {
-  if (text.length > MAX_TYPE_CHARS) throw new Error(`Văn bản quá dài (tối đa ${MAX_TYPE_CHARS} ký tự).`)
+  if (text.length > MAX_TYPE_CHARS) throw new Error(`Text too long (max ${MAX_TYPE_CHARS} characters).`)
   if (/^\s*(javascript|data|vbscript|view-source|file|chrome(-extension)?):/i.test(text)) {
-    throw new Error("Không được gõ URL dạng script/đặc quyền. Agent không chạy JavaScript tuỳ ý; dùng read_page/get_text/screenshot.")
+    throw new Error("Typing script/privileged URLs is not allowed. The agent does not run arbitrary JavaScript; use read_page/get_text/screenshot.")
   }
 }
 

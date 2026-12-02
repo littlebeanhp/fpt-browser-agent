@@ -6,16 +6,18 @@ import { Shimmer } from "@/components/ai-elements/shimmer"
 import { Spinner } from "@/components/ui/spinner"
 import type { Item } from "../store/session-reducer"
 import { StepRow } from "./step-row"
+import { useI18n } from "../lib/use-i18n"
 
 type Activity = Extract<Item, { kind: "activity" }>
 
 export function ActivityGroup({ item }: { item: Activity }) {
+  const { t } = useI18n()
   const [userOpen, setUserOpen] = useState<boolean>()
   const tools = item.steps.filter((s) => s.kind === "tool")
   const failed = tools.filter((s) => s.status === "fail").length
   const summary = item.done
-    ? `Đã thực hiện ${tools.length} thao tác${failed ? ` · ${failed} lỗi` : ""}`
-    : `Đang thực hiện${tools.length ? ` · ${tools.length} thao tác` : ""}`
+    ? `${t("activity.done", { n: tools.length })}${failed ? ` · ${t("activity.failed", { n: failed })}` : ""}`
+    : `${t("activity.running")}${tools.length ? ` · ${t("activity.count", { n: tools.length })}` : ""}`
   return (
     <ChainOfThought
       className="rounded-lg border bg-card px-3 py-2 shadow-xs"

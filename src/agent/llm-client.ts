@@ -2,6 +2,7 @@
 import { sleep } from "../shared/async"
 import { authHeaders } from "../shared/providers"
 import type { ApiMessage, ToolCall } from "./history"
+import { t } from "../shared/i18n"
 
 const LLM_TIMEOUT_MS = 180_000
 const MAX_ATTEMPTS = 3
@@ -52,9 +53,9 @@ export function parseArgs(raw: string): Record<string, unknown> | string {
   if (!raw.trim()) return {}
   try {
     const v = JSON.parse(raw)
-    return v && typeof v === "object" && !Array.isArray(v) ? v : "arguments phải là một JSON object"
+    return v && typeof v === "object" && !Array.isArray(v) ? v : "arguments must be a JSON object"
   } catch {
-    return `arguments không phải JSON hợp lệ (có thể bị cắt ngang): ${raw.slice(0, 200)}`
+    return `arguments are not valid JSON (possibly cut off): ${raw.slice(0, 200)}`
   }
 }
 
@@ -88,14 +89,14 @@ export async function chatCompletion(req: ChatRequest): Promise<AssistantReply> 
       })
     } catch (e) {
       if (req.signal.aborted) throw e
-      if ((e as Error)?.name !== "TimeoutError") throw new Error(`Không kết nối được LLM: ${(e as Error)?.message ?? e}`)
-      lastErr = new Error(`LLM quá ${LLM_TIMEOUT_MS / 1000}s không phản hồi`)
+      if ((e as Error)?.name !== "TimeoutError") throw new Error(t("llm.network", { error: String((e as Error)?.message ?? e) }))
+      lastErr = new Error(t("llm.timeout", { s: LLM_TIMEOUT_MS / 1000 }))
       continue
     }
     if (res.ok) {
       const json = await res.json().catch(() => undefined)
       const msg = json?.choices?.[0]?.message
-      if (!msg) throw new Error(`Phản hồi LLM không hợp lệ: ${JSON.stringify(json ?? null).slice(0, 300)}`)
+      if (!msg) throw new Error(t("llm.badReply", { body: JSON.stringify(json ?? null).slice(0, 300) }))
       return { ...normalizeReply(msg), usage: json.usage }
     }
     const text = await res.text().catch(() => "")
@@ -103,5 +104,5 @@ export async function chatCompletion(req: ChatRequest): Promise<AssistantReply> 
     if (res.status !== 429 && res.status < 500) throw lastErr
     if (attempt < MAX_ATTEMPTS - 1) await sleep(2000 * 1.7 ** attempt, req.signal)
   }
-  throw lastErr ?? new Error("LLM lỗi không rõ")
+  throw lastErr ?? new Error(t("llm.unknown"))
 }

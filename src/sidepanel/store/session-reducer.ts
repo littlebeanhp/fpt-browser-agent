@@ -1,5 +1,6 @@
 // Pure reducer: agent events → the conversation a session shows.
 import type { AgentEvent } from "../../agent/agent"
+import { t, type Text } from "../../shared/i18n"
 import type { Shot } from "../../browser/screenshot"
 
 export type StepStatus = "running" | "ok" | "fail"
@@ -9,7 +10,8 @@ export type Step =
   | { kind: "note"; id: string; text: string }
 
 export type Item =
-  | { kind: "user" | "assistant" | "error" | "notice"; id: string; text: string }
+  | { kind: "user" | "assistant" | "error"; id: string; text: string }
+  | { kind: "notice"; id: string; text: Text }
   | { kind: "activity"; id: string; steps: Step[]; done: boolean }
 
 export type Phase = "idle" | "thinking" | "acting"
@@ -44,7 +46,7 @@ function withActivity(items: Item[], update: (steps: Step[]) => Step[]): Item[] 
 function closeActivity(items: Item[]): Item[] {
   const last = items.at(-1)
   if (last?.kind !== "activity" || last.done) return items
-  const steps = last.steps.map((st): Step => (st.kind === "tool" && st.status === "running" ? { ...st, status: "fail", text: "Đã dừng." } : st))
+  const steps = last.steps.map((st): Step => (st.kind === "tool" && st.status === "running" ? { ...st, status: "fail", text: t("step.stopped") } : st))
   return [...items.slice(0, -1), { ...last, steps, done: true }]
 }
 
@@ -63,11 +65,11 @@ export function reduce(s: SessionView, ev: AgentEvent): SessionView {
     case "error":
       return { ...s, items: [...closeActivity(s.items), { kind: "error", id: nextId(), text: ev.text }] }
     case "stopped":
-      return { ...s, items: [...closeActivity(s.items), { kind: "notice", id: nextId(), text: "Đã dừng theo yêu cầu." }] }
+      return { ...s, items: [...closeActivity(s.items), { kind: "notice", id: nextId(), text: () => t("notice.stopped") }] }
     case "limit":
       return {
         ...s,
-        items: [...closeActivity(s.items), { kind: "notice", id: nextId(), text: `Đã đạt giới hạn ${ev.maxSteps} bước. Gõ "tiếp tục" để agent làm tiếp.` }],
+        items: [...closeActivity(s.items), { kind: "notice", id: nextId(), text: () => t("notice.limit", { n: ev.maxSteps }) }],
       }
     case "usage":
       return {

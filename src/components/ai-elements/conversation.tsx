@@ -27,7 +27,6 @@ export const ConversationScrollButton = ({ className, ...props }: ComponentProps
       size="icon-sm"
       type="button"
       variant="outline"
-      aria-label="Cuộn xuống cuối"
       {...props}
     >
       <ArrowDownIcon />

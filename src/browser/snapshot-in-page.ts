@@ -145,7 +145,7 @@ export function snapshotInPage(maxItems: number): string {
     if ((el as HTMLButtonElement).disabled || el.getAttribute("aria-disabled") === "true") line += " (disabled)"
     const href = el.tagName === "A" ? el.getAttribute("href") : null
     if (href && !href.startsWith("javascript")) line += ` href="${clean(href, 70)}"`
-    if (!inView) line += " (ngoài màn hình)"
+    if (!inView) line += " (off-screen)"
     return line
   })
 
@@ -156,10 +156,10 @@ export function snapshotInPage(maxItems: number): string {
   const se = document.scrollingElement || document.documentElement
   const head = [
     `URL: ${location.href}`,
-    `Tiêu đề: ${document.title}`,
-    `Viewport: ${vw}x${vh} CSS px, cuộn dọc ${Math.round(se.scrollTop)}/${Math.max(0, se.scrollHeight - vh)}`,
-    iframes ? `Có ${iframes} iframe (phần tử bên trong iframe không có ref; hãy dùng screenshot + toạ độ).` : "",
-    `Phần tử tương tác (${found.length} tổng, hiển thị ${ordered.length}):`,
+    `Title: ${document.title}`,
+    `Viewport: ${vw}x${vh} CSS px, vertical scroll ${Math.round(se.scrollTop)}/${Math.max(0, se.scrollHeight - vh)}`,
+    iframes ? `${iframes} iframe(s) on the page (elements inside iframes have no ref; use screenshot + coordinates).` : "",
+    `Interactive elements (${found.length} total, ${ordered.length} shown):`,
   ].filter(Boolean)
   return [...head, ...lines].join("\n")
 }

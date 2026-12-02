@@ -54,7 +54,7 @@ function captureByActivating(tabId: number): Promise<string> {
     await sleep(300)
     try {
       const url = await withTimeout(chrome.tabs.captureVisibleTab(tab.windowId, { format: "png" }), 5000)
-      if (!url) throw new Error("Chụp màn hình bị quá thời gian (tab không hiển thị?)")
+      if (!url) throw new Error("Screenshot timed out (is the tab visible?)")
       return url
     } finally {
       // Give the user back the tab they were looking at.

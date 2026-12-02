@@ -1,0 +1,11 @@
+{
+  "appName": {
+    "message": "FPT Browser Agent"
+  },
+  "appDesc": {
+    "message": "AI ブラウザエージェントであらゆる作業を自動化。コア LLM: FPT Token Factory。ページの読み取り、スクリーンショット、クリック、入力、スクロールに対応。"
+  },
+  "actionTitle": {
+    "message": "FPT Browser Agent を開く"
+  }
+}

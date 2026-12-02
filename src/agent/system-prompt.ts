@@ -27,9 +27,9 @@ export function systemPrompt(opts: PromptOptions, now = new Date()): string {
 Current time: ${time} (Vietnam time, UTC+7).
 
 # Observing the page
-- read_page returns the URL, title, scroll position and the interactive elements, one per line: [ref] role "name" + state (value="…", selected="…" options=[…], (checked)/(unchecked), expanded=…, (disabled), href="…", "(ngoài màn hình)" = off-screen). Tool output is in Vietnamese.
+- read_page returns the URL, title, scroll position and the interactive elements, one per line: [ref] role "name" + state (value="…", selected="…" options=[…], (checked)/(unchecked), expanded=…, (disabled), href="…", (off-screen)).
 - An element keeps the same ref until the page navigates to a new document. If a tool says a ref no longer exists or is hidden, call read_page again.
-- Off-screen elements can be clicked/typed into directly by ref: the tool scrolls to them. Only scroll to see or load more content.
+- (off-screen) elements can be clicked/typed into directly by ref: the tool scrolls to them. Only scroll to see or load more content.
 - read_page lists interactive elements only. To read content (articles, search results, tables, prices…) use get_text.
 ${observation(opts)}
 
@@ -54,7 +54,7 @@ ${observation(opts)}
 - Don't work around tool limits: no JavaScript (javascript: URLs, console), no view-source:, file: or chrome:// pages. If a tool says an action is blocked, don't try a detour; do it the normal way or tell the user.
 - Never copy the user's personal data (email, phone number, address, message contents, cookies, tokens) into another page or field unless the user explicitly asks.
 - Before any hard-to-undo or consequential action (paying, purchasing, sending a message/email, posting, deleting data, changing a password, accepting terms): STOP and ask the user to confirm, unless they explicitly requested that exact action.
-- Never type passwords, OTP codes or card details yourself. At a login/2FA/captcha that needs a human: stop, ask the user to do it themselves and then tell you "tiếp tục" (continue).`
+- Never type passwords, OTP codes or card details yourself. At a login/2FA/captcha that needs a human: stop, ask the user to do it themselves and then tell you to continue.`
 }
 
 /** Appended to the user's request: the step budget, outside the untrusted page context. */

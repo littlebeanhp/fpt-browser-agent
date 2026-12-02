@@ -24,11 +24,19 @@ try {
   panel.on("pageerror", (e) => pageErrors.push(String(e)))
 
   const manifest = JSON.parse(fs.readFileSync(path.join(extDir, "manifest.json"), "utf8"))
-  check("manifest description ≤ 132 chars, English", manifest.description.length <= 132 && /^Automate/.test(manifest.description))
+  const locales = Object.fromEntries(["en", "vi", "ja"].map((l) => [l, JSON.parse(fs.readFileSync(path.join(extDir, "_locales", l, "messages.json"), "utf8"))]))
+  check(
+    "manifest localized (en/vi/ja), descriptions ≤ 132 chars",
+    manifest.default_locale === "en" && manifest.description === "__MSG_appDesc__" && /^Automate/.test(locales.en.appDesc.message) &&
+      Object.values(locales).every((m) => m.appDesc.message.length <= 132 && m.appName.message && m.actionTitle.message),
+  )
   const cfg = path.join(root, "public", "config.js")
   check("config.js (if any) carries no API key", !fs.existsSync(cfg) || !/sk-[A-Za-z0-9]/.test(fs.readFileSync(cfg, "utf8")))
   check("production build has no test hooks", !fs.readdirSync(path.join(root, "dist", "assets")).some((f) => f.endsWith(".js") && fs.readFileSync(path.join(root, "dist", "assets", f), "utf8").match(/__fpt\b/)))
 
+  // The panel follows the browser language; the assertions below read Vietnamese UI text.
+  await panel.evaluate(() => chrome.storage.local.set({ language: "vi" }))
+  await panel.waitForFunction(() => document.documentElement.lang === "vi")
   await settingsTests(panel, { base, apiKey })
 
   // The agent uses "the active tab of the current window"; point that at the test page.
@@ -50,7 +58,7 @@ try {
   check("Custom provider: right model, key and tools sent", call?.model === "mock-model" && call?.auth === "Bearer good-key" && call?.tools > 5, JSON.stringify({ ...call, messages: undefined }))
   check("Custom provider: no OpenRouter header leaked", call?.title === undefined)
   const userMsg = call?.messages?.find((m) => m.role === "user")?.content ?? ""
-  check("tab title/URL reach the model only as untrusted data", /<untrusted_web_content>\nTab hiện tại: id=\d+ "Agent test page"/.test(userMsg), userMsg.slice(0, 160))
+  check("tab title/URL reach the model only as untrusted data", /<untrusted_web_content>\nCurrent tab: id=\d+ "Agent test page"/.test(userMsg), userMsg.slice(0, 160))
   check("tab chip shows the session's tab", (await panel.$eval("#tabChip", (e) => e.textContent)).includes("Agent test page"))
   check("token usage shown after the turn", /Token: 5 vào/.test(await panel.$eval("#status", (e) => e.textContent)))
   await panel.click("#clearChat")
@@ -84,7 +92,7 @@ try {
   check("sessions get separate tab groups", multi.g1 !== multi.g2 && multi.g2 !== -1, `${multi.g1} / ${multi.g2}`)
   check("session can't switch to another session's tab", multi.switchErr !== "OK", multi.switchErr)
   check("session can't close another session's tab", multi.closeErr !== "OK", multi.closeErr)
-  check("closed session tab → tool fails instead of using another tab", /đã bị đóng/.test(multi.lost) && multi.a2tab === null, multi.lost)
+  check("closed session tab → tool fails instead of using another tab", /was closed/.test(multi.lost) && multi.a2tab === null, multi.lost)
 
   const ui = await panel.evaluate(async () => {
     const n = () => document.querySelectorAll(".session-chip").length
@@ -102,6 +110,31 @@ try {
   check("session chips add/close", ui.a === 1 && ui.b === 3 && ui.c === 2, JSON.stringify(ui))
   check("one conversation visible, one session selected", ui.views === 1 && ui.active === 1)
   await panel.screenshot({ path: path.join(outDir, "panel-ui.png") })
+
+  // ------------------------------------------------------------ UI language (⚙ → language select, applies at once)
+  await panel.click("#openSettings")
+  await panel.waitForSelector("#language")
+  const langUi = {}
+  for (const lang of ["en", "ja", "vi"]) {
+    await panel.evaluate((lang) => {
+      const el = document.getElementById("language")
+      Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, "value").set.call(el, lang)
+      el.dispatchEvent(new Event("change", { bubbles: true }))
+    }, lang)
+    await panel.waitForFunction((lang) => document.documentElement.lang === lang, {}, lang)
+    if (lang !== "vi") await panel.screenshot({ path: path.join(outDir, `settings-${lang}.png`) })
+    langUi[lang] = await panel.evaluate(async () => ({
+      title: document.querySelector("#settings h2")?.textContent,
+      header: document.getElementById("openSettings")?.getAttribute("aria-label"),
+      stored: (await chrome.storage.local.get("language")).language,
+    }))
+  }
+  check(
+    "language select switches the UI (en / ja / vi) and is remembered",
+    langUi.en.title === "Settings" && langUi.ja.title === "設定" && langUi.vi.title === "Cài đặt" && langUi.en.header === "Settings" && langUi.ja.stored === "ja",
+    JSON.stringify(langUi),
+  )
+  await panel.click("#closeSettings")
 
   if (withLlm) await llmTest(panel, page, { apiKey, model: process.env.FPT_MODEL ?? "" })
 

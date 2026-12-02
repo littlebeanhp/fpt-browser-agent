@@ -32,7 +32,7 @@ const SHORT_KEEP = 300
 function toolContent(e: Extract<Entry, { kind: "tool" }>, full: boolean): string {
   let text = e.text
   if (!full && text.length > SHORT_LIMIT) text = `${text.slice(0, SHORT_KEEP)}\n…[older result truncated]`
-  if (e.error) return `LỖI: ${e.untrusted ? wrapUntrusted(text) : text}`
+  if (e.error) return `ERROR: ${e.untrusted ? wrapUntrusted(text) : text}`
   return e.untrusted ? wrapUntrusted(text) : text
 }
 
@@ -85,7 +85,7 @@ export function closeDanglingCalls(entries: Entry[]): void {
   if (!last || last.kind !== "assistant") return
   const answered = new Set(entries.slice(at + 1).flatMap((e) => (e.kind === "tool" ? [e.callId] : [])))
   for (const call of last.toolCalls) {
-    if (!answered.has(call.id)) entries.push({ kind: "tool", callId: call.id, text: "Đã dừng trước khi tool chạy xong.", untrusted: false, error: true })
+    if (!answered.has(call.id)) entries.push({ kind: "tool", callId: call.id, text: "Stopped before the tool finished.", untrusted: false, error: true })
   }
 }
 

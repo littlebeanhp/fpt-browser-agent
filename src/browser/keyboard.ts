@@ -47,18 +47,18 @@ export function keyDef(name: string): KeyDef {
       text: name,
     }
   }
-  throw new Error(`Phím không hỗ trợ: ${name}`)
+  throw new Error(`Unsupported key: ${name}`)
 }
 
 /** Splits "ctrl+shift+a" into a modifier mask and the main key. A lone "+" is the plus key. */
 export function parseCombo(combo: string): { modifiers: number; main: string } {
   const parts = combo === "+" ? ["+"] : combo.split("+").map((p) => p.trim()).filter(Boolean)
   const main = parts.pop()
-  if (!main) throw new Error(`Tổ hợp phím rỗng: "${combo}"`)
+  if (!main) throw new Error(`Empty key combination: "${combo}"`)
   let modifiers = 0
   for (const m of parts) {
     const bit = MODS[m.toLowerCase()]
-    if (bit === undefined) throw new Error(`Modifier không hỗ trợ: ${m}`)
+    if (bit === undefined) throw new Error(`Unsupported modifier: ${m}`)
     modifiers |= bit
   }
   return { modifiers, main }

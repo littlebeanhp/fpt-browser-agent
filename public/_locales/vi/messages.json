@@ -1,0 +1,11 @@
+{
+  "appName": {
+    "message": "FPT Browser Agent"
+  },
+  "appDesc": {
+    "message": "Tự động hoá mọi việc với AI agent điều khiển trình duyệt. LLM lõi: FPT Token Factory. Đọc trang, chụp màn hình, click, gõ, cuộn."
+  },
+  "actionTitle": {
+    "message": "Mở FPT Browser Agent"
+  }
+}

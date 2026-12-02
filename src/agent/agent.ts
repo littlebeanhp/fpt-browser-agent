@@ -1,5 +1,6 @@
 // One session's agent: its conversation, its tabs, and the plan → act → observe loop.
 import * as B from "../browser"
+import { t } from "../shared/i18n"
 import { endpointProblem, providerById } from "../shared/providers"
 import type { Settings } from "../shared/settings"
 import { closeDanglingCalls, forgetOldImages, toApiMessages, type Entry } from "./history"
@@ -70,12 +71,12 @@ export class Agent {
     const signal = controller.signal
     try {
       const settings = await this.opts.getSettings()
-      if (!settings.model || !settings.endpoint) throw new Error("Chưa cấu hình provider/model. Mở ⚙ Cài đặt.")
+      if (!settings.model || !settings.endpoint) throw new Error(t("agent.noModel"))
       if (!settings.apiKey && providerById(settings.provider)?.keyRequired !== false) {
-        throw new Error("Chưa có API key. Mở ⚙ Cài đặt để nhập.")
+        throw new Error(t("agent.noKey"))
       }
       const bad = endpointProblem(settings.endpoint)
-      if (bad) throw new Error(`${bad}. Mở ⚙ Cài đặt để sửa.`)
+      if (bad) throw new Error(t("agent.badEndpoint", { problem: bad }))
 
       const tab = await this.tabs.acquire()
       // Rebuilt every turn: vision / auto-screenshot may have changed in ⚙ since the conversation began.
@@ -83,7 +84,7 @@ export class Agent {
       if (this.entries[0]?.kind === "system") this.entries[0] = system
       else this.entries.unshift(system)
       // The tab's title and URL are set by the page: never part of the user's own words.
-      const context = wrapUntrusted(`Tab hiện tại: id=${tab.id} "${tab.title ?? ""}" ${tab.url ?? ""}`)
+      const context = wrapUntrusted(`Current tab: id=${tab.id} "${tab.title ?? ""}" ${tab.url ?? ""}`)
       this.entries.push({ kind: "user", content: `${task}\n\n${context}\n${stepBudget(settings.maxSteps)}` })
       await B.showOverlay(tab.id!)
       const tools = toolsFor(settings.vision)
@@ -114,8 +115,8 @@ export class Agent {
           } catch (e) {
             if (signal.aborted) throw e
             const err = e as Error & { untrusted?: boolean }
-            const text = err?.name === "TimeoutError" ? `tool quá ${TOOL_TIMEOUT_MS / 1000}s không phản hồi` : String(err?.message ?? e)
-            this.emit({ type: "tool-done", id, ok: false, text: `LỖI: ${text}` })
+            const text = err?.name === "TimeoutError" ? `tool did not respond within ${TOOL_TIMEOUT_MS / 1000}s` : String(err?.message ?? e)
+            this.emit({ type: "tool-done", id, ok: false, text })
             this.entries.push({ kind: "tool", callId: call.id, text, untrusted: !!err?.untrusted, error: true })
           }
         }

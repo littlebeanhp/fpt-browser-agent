@@ -11,6 +11,8 @@ import { cn } from "@/lib/utils"
 import { PROVIDERS, type ProviderId } from "../../shared/providers"
 import type { SettingsForm } from "../store/use-settings-form"
 import { Hint, Section } from "./settings-ui"
+import { textOf } from "../../shared/i18n"
+import { useI18n } from "../lib/use-i18n"
 
 const TONE = { idle: "text-muted-foreground", checking: "text-primary-text", good: "text-success", bad: "text-destructive" }
 
@@ -20,12 +22,13 @@ export function ConnStatus({ conn }: { conn: SettingsForm["conn"] }) {
   return (
     <div id="connStatus" className={cn("flex items-start gap-1.5 text-xs", TONE[conn.kind])} role="status">
       {conn.kind === "checking" ? <Spinner className="mt-0.5 size-3.5" aria-hidden /> : Icon && <Icon className="mt-0.5 size-3.5 shrink-0" aria-hidden />}
-      <span>{conn.text}</span>
+      <span>{textOf(conn.text)}</span>
     </div>
   )
 }
 
 export function ConnectionSection({ f }: { f: SettingsForm }) {
+  const { t } = useI18n()
   const [showKey, setShowKey] = useState(false)
   const onEnter = (e: KeyboardEvent) => {
     if (e.key === "Enter") {
@@ -35,8 +38,8 @@ export function ConnectionSection({ f }: { f: SettingsForm }) {
   }
   return (
     <>
-      <Section n={1} title="Provider">
-        <NativeSelect id="provider" className="w-full" aria-label="Provider" value={f.form.provider} onChange={(e) => f.setProvider(e.target.value as ProviderId)}>
+      <Section n={1} title={t("settings.provider")}>
+        <NativeSelect id="provider" className="w-full" aria-label={t("settings.provider")} value={f.form.provider} onChange={(e) => f.setProvider(e.target.value as ProviderId)}>
           {PROVIDERS.map((p) => (
             <NativeSelectOption key={p.id} value={p.id}>
               {p.label}
@@ -46,7 +49,7 @@ export function ConnectionSection({ f }: { f: SettingsForm }) {
         {f.provider.id === "custom" ? (
           <Field id="customRow" className="gap-1">
             <FieldLabel htmlFor="customEndpoint" className="text-xs font-normal text-foreground-2">
-              Endpoint (OpenAI-compatible)
+              {t("settings.endpoint")}
             </FieldLabel>
             <Input
               id="customEndpoint"
@@ -57,14 +60,14 @@ export function ConnectionSection({ f }: { f: SettingsForm }) {
               onChange={(e) => f.setEndpoint(e.target.value)}
               onKeyDown={onEnter}
             />
-            <Hint>Base URL …/v1 hoặc đầy đủ …/chat/completions. Bắt buộc https:// (http chỉ cho localhost).</Hint>
+            <Hint>{t("settings.endpointHint")}</Hint>
           </Field>
         ) : (
           <Hint>{f.provider.url.replace(/\/chat\/completions$/, "")}</Hint>
         )}
       </Section>
 
-      <Section n={2} title="API key" extra={!f.provider.keyRequired && <span id="keyOptional" className="text-xs font-normal text-muted-foreground">(bỏ trống nếu server không cần)</span>}>
+      <Section n={2} title={t("settings.apiKey")} extra={!f.provider.keyRequired && <span id="keyOptional" className="text-xs font-normal text-muted-foreground">{t("settings.keyOptional")}</span>}>
         <div className="flex gap-2">
           <InputGroup className="min-w-0 flex-1">
             <InputGroupInput
@@ -72,24 +75,24 @@ export function ConnectionSection({ f }: { f: SettingsForm }) {
               type={showKey ? "text" : "password"}
               spellCheck={false}
               autoComplete="off"
-              aria-label="API key"
-              placeholder={f.provider.keyPlaceholder}
+              aria-label={t("settings.apiKey")}
+              placeholder={f.provider.keyPlaceholder ?? t("provider.keyOptional")}
               value={f.form.apiKey}
               onChange={(e) => f.setApiKey(e.target.value)}
               onKeyDown={onEnter}
             />
             <InputGroupAddon align="inline-end">
-              <InputGroupButton size="icon-xs" onClick={() => setShowKey(!showKey)} aria-label={showKey ? "Ẩn key" : "Hiện key"}>
+              <InputGroupButton size="icon-xs" onClick={() => setShowKey(!showKey)} aria-label={t(showKey ? "settings.hideKey" : "settings.showKey")}>
                 {showKey ? <EyeOff /> : <Eye />}
               </InputGroupButton>
             </InputGroupAddon>
           </InputGroup>
           <Button id="testConn" variant="outline" disabled={f.conn.kind === "checking"} onClick={() => void f.test()}>
-            Kiểm tra kết nối
+            {t("settings.test")}
           </Button>
         </div>
         <ConnStatus conn={f.conn} />
-        <Hint>Key chỉ lưu trong chrome.storage.local trên máy này và chỉ gửi tới endpoint của provider đã chọn.</Hint>
+        <Hint>{t("settings.keyHint")}</Hint>
       </Section>
     </>
   )

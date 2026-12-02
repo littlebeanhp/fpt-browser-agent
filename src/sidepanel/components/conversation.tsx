@@ -7,6 +7,8 @@ import { Alert, AlertDescription } from "@/components/ui/alert"
 import type { Item, SessionView } from "../store/session-reducer"
 import { ActivityGroup } from "./activity-group"
 import { EmptyState } from "./empty-state"
+import { textOf } from "../../shared/i18n"
+import { useI18n } from "../lib/use-i18n"
 
 function Row({ item }: { item: Item }) {
   switch (item.kind) {
@@ -35,7 +37,7 @@ function Row({ item }: { item: Item }) {
       return (
         <Alert className="bg-muted" role="status" data-kind="notice">
           <Info />
-          <AlertDescription className="text-xs text-foreground-2">{item.text}</AlertDescription>
+          <AlertDescription className="text-xs text-foreground-2">{textOf(item.text)}</AlertDescription>
         </Alert>
       )
     case "activity":
@@ -44,9 +46,10 @@ function Row({ item }: { item: Item }) {
 }
 
 export function Conversation({ session, onPick }: { session: SessionView; onPick: (text: string) => void }) {
+  const { t } = useI18n()
   const waiting = session.running && session.items.at(-1)?.kind === "user"
   return (
-    <AiConversation className="conversation" aria-live="polite" aria-label={`Session ${session.n}`}>
+    <AiConversation className="conversation" aria-live="polite" aria-label={t("sessions.label", { n: session.n })}>
       {session.items.length === 0 ? (
         <EmptyState onPick={onPick} />
       ) : (
@@ -54,10 +57,10 @@ export function Conversation({ session, onPick }: { session: SessionView; onPick
           {session.items.map((item) => (
             <Row key={item.id} item={item} />
           ))}
-          {waiting && <Shimmer className="text-xs">Đang đọc yêu cầu…</Shimmer>}
+          {waiting && <Shimmer className="text-xs">{t("conversation.reading")}</Shimmer>}
         </ConversationContent>
       )}
-      <ConversationScrollButton />
+      <ConversationScrollButton aria-label={t("conversation.scrollDown")} />
     </AiConversation>
   )
 }

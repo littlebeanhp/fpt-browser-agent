@@ -38,7 +38,7 @@ export async function primitiveTests(panel, page, tabId) {
   check("ctrl+a Backspace clears, retype", s.name === "Xin chào Lan", s.name)
   check("select option", s.city === "Đà Nẵng")
   check("refs stay stable across snapshots", r.stable.after === r.stable.before && r.stable.extra > r.stable.before, JSON.stringify(r.stable))
-  check("hidden ref refused instead of clicking (0,0)", /bị ẩn/.test(r.stable.hidden), r.stable.hidden)
+  check("hidden ref refused instead of clicking (0,0)", /is hidden/.test(r.stable.hidden), r.stable.hidden)
   check("screenshot size", r.w > 600, `${r.w}x${r.h}`)
 
   await panel.evaluate(async (tabId) => {

@@ -48,11 +48,16 @@ shadcn mang bảng màu FPT, tự theo sáng/tối của hệ thống (`src/side
 |---|---|
 | `src/browser/` | Điều khiển trình duyệt: CDP (chuột, phím, screenshot), snapshot DOM, overlay, chặn ô nhạy cảm |
 | `src/agent/` | Tool schema, system prompt, vòng lặp agent, client LLM, lịch sử (nén ảnh và kết quả cũ), quản lý tab |
-| `src/shared/` | Provider, settings (`chrome.storage.local`) |
+| `src/shared/` | Provider, settings (`chrome.storage.local`), i18n (`i18n/`: vi là bộ gốc, en, ja) |
 | `src/sidepanel/` | UI React: store session, form cài đặt, component, CSS token sáng/tối |
 | `src/components/ui/` | Component shadcn/ui (sinh bởi CLI, sửa trực tiếp được) |
 | `src/components/ai-elements/` | AI Elements đã rút gọn: conversation, message, prompt-input, chain-of-thought, suggestion, shimmer — không kéo theo `ai`/streamdown; câu trả lời render bằng Markdown an toàn của dự án |
 | `src/background/` | Mở side panel; gỡ debugger và overlay khi panel đóng |
+
+Ngôn ngữ giao diện: Tiếng Việt, English, 日本語 — chọn ở ⚙ Cài đặt (áp dụng ngay, mặc định theo ngôn ngữ trình duyệt).
+Thêm chuỗi: khai báo key trong `src/shared/i18n/vi.ts`, TypeScript bắt `en.ts`/`ja.ts` phải có đủ; unit test kiểm tra tham số
+`{…}` khớp giữa các ngôn ngữ. Tên/mô tả extension ở `public/_locales/`. System prompt, mô tả tool và kết quả tool gửi cho model
+luôn bằng tiếng Anh; agent trả lời theo ngôn ngữ người dùng viết.
 
 `npm run dev` build lại khi file thay đổi (reload extension trong `chrome://extensions`). `npm run typecheck`,
 `npm test` (unit test, vitest).
