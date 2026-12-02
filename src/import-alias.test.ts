@@ -1,3 +1,4 @@
+/// <reference types="node" />
 // Project rule: every import inside src/ uses the @/ alias (no ./ or ../ paths).
 import { readdirSync, readFileSync } from "node:fs"
 import { join } from "node:path"
