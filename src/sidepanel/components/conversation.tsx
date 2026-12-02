@@ -60,7 +60,9 @@ export function Conversation({ session, onPick }: { session: SessionView; onPick
   return (
     <AiConversation className="conversation" aria-live="polite" aria-label={t("sessions.label", { n: session.n })}>
       {session.items.length === 0 ? (
-        <EmptyState onPick={onPick} />
+        <div className="h-full overflow-y-auto">
+          <EmptyState onPick={onPick} />
+        </div>
       ) : (
         <ConversationContent className="thread">
           {session.items.map((item) => (

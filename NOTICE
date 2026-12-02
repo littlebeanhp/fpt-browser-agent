@@ -1,0 +1,7 @@
+FPT Browser Agent
+Copyright 2026 Dao Khoi Nguyen (dknguyen2304@gmail.com)
+
+This product is licensed under the Apache License, Version 2.0 (see LICENSE).
+
+Browser control via chrome.debugger is inspired by anomalyco/browse
+(https://github.com/anomalyco/browse), licensed under the MIT License.

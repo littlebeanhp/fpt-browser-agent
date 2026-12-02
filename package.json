@@ -1,6 +1,26 @@
 {
   "name": "fpt-browser-agent",
   "version": "0.2.1",
+  "description": "AI browser agent Chrome extension: automates your real Chrome via CDP with FPT AI Token Factory, OpenRouter or any OpenAI-compatible LLM",
+  "license": "Apache-2.0",
+  "author": "Dao Khoi Nguyen <dknguyen2304@gmail.com>",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/littlebeanhp/fpt-browser-agent.git"
+  },
+  "homepage": "https://github.com/littlebeanhp/fpt-browser-agent#readme",
+  "keywords": [
+    "chrome-extension",
+    "browser-agent",
+    "ai-agent",
+    "browser-automation",
+    "llm",
+    "manifest-v3",
+    "chrome-devtools-protocol",
+    "openai-compatible",
+    "ag-ui",
+    "generative-ui"
+  ],
   "private": true,
   "type": "module",
   "scripts": {
@@ -11,7 +31,8 @@
     "test": "vitest run",
     "chrome": "npx @puppeteer/browsers install chrome@stable --path test/.chrome",
     "e2e": "vite build && npm run build:test && node test/e2e.mjs",
-    "e2e:llm": "vite build && npm run build:test && node test/e2e.mjs --llm"
+    "e2e:llm": "vite build && npm run build:test && node test/e2e.mjs --llm",
+    "shots": "npm run build:test && node test/readme-shots.mjs"
   },
   "dependencies": {
     "@ag-ui/core": "^1.0.5",

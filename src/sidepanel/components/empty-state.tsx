@@ -24,7 +24,7 @@ const FACTS: { icon: typeof Bot; text: MessageKey }[] = [
 export function EmptyState({ onPick }: { onPick: (text: string) => void }) {
   const { t } = useI18n()
   return (
-    <Empty className="justify-start gap-5 px-5 pt-10">
+    <Empty className="justify-start gap-5 px-5 pt-10 pb-6">
       <EmptyHeader>
         <EmptyMedia variant="icon" className="size-11 bg-primary-soft text-primary-text [&_svg:not([class*='size-'])]:size-6">
           <Bot />
