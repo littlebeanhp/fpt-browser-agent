@@ -6,7 +6,7 @@ import { closeDanglingCalls, forgetOldImages, toApiMessages, type Entry } from "
 import { chatCompletion, parseArgs, type Usage } from "./llm-client"
 import { wrapUntrusted } from "./security"
 import { SessionTabs, type GroupColor } from "./session-tabs"
-import { systemPrompt } from "./system-prompt"
+import { LAST_STEP_NOTICE, stepBudget, systemPrompt } from "./system-prompt"
 import { executeTool, type ToolResult } from "./tool-executor"
 import { ACTIONS, toolsFor } from "./tool-schemas"
 
@@ -78,17 +78,22 @@ export class Agent {
       if (bad) throw new Error(`${bad}. Mở ⚙ Cài đặt để sửa.`)
 
       const tab = await this.tabs.acquire()
-      if (!this.entries.length) this.entries.push({ kind: "system", content: systemPrompt(settings.vision) })
+      // Rebuilt every turn: vision / auto-screenshot may have changed in ⚙ since the conversation began.
+      const system = { kind: "system" as const, content: systemPrompt(settings) }
+      if (this.entries[0]?.kind === "system") this.entries[0] = system
+      else this.entries.unshift(system)
       // The tab's title and URL are set by the page: never part of the user's own words.
       const context = wrapUntrusted(`Tab hiện tại: id=${tab.id} "${tab.title ?? ""}" ${tab.url ?? ""}`)
-      this.entries.push({ kind: "user", content: `${task}\n\n${context}` })
+      this.entries.push({ kind: "user", content: `${task}\n\n${context}\n${stepBudget(settings.maxSteps)}` })
       await B.showOverlay(tab.id!)
       const tools = toolsFor(settings.vision)
 
       for (let step = 1; step <= settings.maxSteps; step++) {
         signal.throwIfAborted()
         this.emit({ type: "thinking", step, maxSteps: settings.maxSteps })
-        const reply = await chatCompletion({ ...settings, messages: toApiMessages(this.entries), tools, signal })
+        const messages = toApiMessages(this.entries)
+        if (step === settings.maxSteps) messages.push({ role: "user", content: LAST_STEP_NOTICE })
+        const reply = await chatCompletion({ ...settings, messages, tools, signal })
         if (reply.usage) this.emit({ type: "usage", usage: reply.usage })
         this.entries.push({ kind: "assistant", content: reply.content, toolCalls: reply.toolCalls })
         if (reply.content) this.emit({ type: reply.toolCalls.length ? "note" : "answer", text: reply.content })

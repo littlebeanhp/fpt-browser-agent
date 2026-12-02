@@ -40,6 +40,8 @@ export async function resolveRef(tabId: number, ref: number): Promise<{ x: numbe
       if (!el || !el.isConnected) return { error: `ref [${id}] không còn tồn tại — hãy gọi read_page lại.` }
       el.scrollIntoView({ block: "center", inline: "center", behavior: "instant" })
       const r = el.getBoundingClientRect()
+      // Hidden now (closed menu, collapsed panel): clicking its centre would hit whatever is at (0, 0).
+      if (r.width < 1 || r.height < 1) return { error: `ref [${id}] đang bị ẩn — mở phần chứa nó hoặc gọi read_page lại.` }
       return { x: r.left + r.width / 2, y: r.top + r.height / 2 }
     },
     [ref],

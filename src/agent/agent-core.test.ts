@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest"
 import { KEEP_FULL_RESULTS, KEEP_IMAGES, toApiMessages, type Entry } from "./history"
 import { normalizeReply } from "./llm-client"
 import { checkTypedText, keysWriteText, safeUrl, wrapUntrusted } from "./security"
+import { systemPrompt } from "./system-prompt"
+import { TOOLS } from "./tool-schemas"
 
 describe("safeUrl", () => {
   it.each(["javascript:alert(1)", "data:text/html,x", "file:///etc/passwd", "chrome://settings", "chrome-extension://abc/x.html", "view-source:https://a.com"])(
@@ -119,5 +121,28 @@ describe("review fixes", () => {
     const entries: Entry[] = Array.from({ length: 5 }, () => ({ kind: "screenshot" as const, image: shot }))
     forgetOldImages(entries)
     expect(entries.filter((e) => e.kind === "screenshot")).toHaveLength(KEEP_IMAGES)
+  })
+})
+
+describe("system prompt", () => {
+  const at = new Date("2026-12-02T03:00:00Z")
+  it("text-only models are told not to guess coordinates", () => {
+    const p = systemPrompt({ vision: false, autoScreenshot: true }, at)
+    expect(p).toMatch(/CANNOT see images/)
+    expect(p).not.toMatch(/MOST RECENT screenshot/)
+  })
+  it("vision without auto screenshots asks the model to take them", () => {
+    expect(systemPrompt({ vision: true, autoScreenshot: false }, at)).toMatch(/call screenshot/)
+    expect(systemPrompt({ vision: true, autoScreenshot: true }, at)).toMatch(/automatically receive a fresh screenshot/)
+  })
+  it("keeps the safety rules and the untrusted delimiter it relies on", () => {
+    const p = systemPrompt({ vision: true, autoScreenshot: true }, at)
+    for (const rule of ["<untrusted_web_content>", "passwords, OTP codes or card details", "ask the user to confirm", "javascript:", "language the user writes in"]) expect(p).toContain(rule)
+  })
+  it("only names tools that exist", () => {
+    const names = new Set(TOOLS.map((t) => t.name))
+    const p = systemPrompt({ vision: true, autoScreenshot: false }, at)
+    const mentioned = ["read_page", "get_text", "screenshot", "select_option", "navigate", "tabs", "type", "click", "scroll"]
+    for (const n of mentioned) expect(names.has(n as never) && p.includes(n)).toBe(true)
   })
 })

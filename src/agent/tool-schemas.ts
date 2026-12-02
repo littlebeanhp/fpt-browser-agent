@@ -1,4 +1,4 @@
-// Tool definitions sent to the model (OpenAI function-calling format).
+// Tool definitions sent to the model (OpenAI function-calling format). English, like the system prompt.
 
 export type ToolName =
   | "read_page" | "get_text" | "screenshot" | "click" | "hover" | "type" | "key"
@@ -12,34 +12,34 @@ interface ToolSchema {
 
 const int = (description?: string) => ({ type: "integer", ...(description ? { description } : {}) })
 const num = { type: "number" }
+const px = (axis: "x" | "y") => ({ type: "number", description: `${axis} in pixels on the most recent screenshot` })
+const at = { ref: int("Element ref from read_page (preferred)"), x: px("x"), y: px("y") }
 
 export const TOOLS: readonly ToolSchema[] = [
   {
     name: "read_page",
     description:
-      "Đọc trang hiện tại: URL, tiêu đề, vị trí cuộn và danh sách phần tử tương tác, mỗi phần tử có số ref [n]. Dùng ref để click/type chính xác. Gọi lại sau khi trang thay đổi.",
+      "List the page URL, title, scroll position and interactive elements, each with a ref [n] (an element keeps its ref). Call it on a new page or after the page changed. Has no body text: use get_text to read content.",
     parameters: { type: "object", properties: {} },
   },
   {
     name: "get_text",
-    description: "Lấy toàn bộ văn bản hiển thị của trang (để đọc nội dung, tóm tắt, tìm thông tin).",
+    description: "Read the visible text of the whole page, including parts not scrolled into view (up to ~12,000 characters). Use it to read, summarize or find information.",
     parameters: { type: "object", properties: {} },
   },
   {
     name: "screenshot",
-    description: "Chụp màn hình phần đang hiển thị của tab. Toạ độ x,y trong ảnh dùng được cho click/scroll/drag.",
+    description: "Capture the visible part of the tab. x,y pixel coordinates on it can be used by click/hover/scroll/drag.",
     parameters: { type: "object", properties: {} },
   },
   {
     name: "click",
     description:
-      "Di chuột tới rồi click như người thật. Ưu tiên truyền ref (từ read_page). Nếu không có ref (canvas, iframe, ...) thì truyền x,y theo pixel của ảnh screenshot gần nhất.",
+      "Move the mouse and click like a person. Pass ref (scrolls to the element, even off-screen); use x,y only for things without a ref (canvas, iframe…).",
     parameters: {
       type: "object",
       properties: {
-        ref: int("Số ref từ read_page"),
-        x: num,
-        y: num,
+        ...at,
         button: { type: "string", enum: ["left", "right", "middle"] },
         double: { type: "boolean", description: "Double-click" },
       },
@@ -47,36 +47,42 @@ export const TOOLS: readonly ToolSchema[] = [
   },
   {
     name: "hover",
-    description: "Di chuột tới phần tử (ref) hoặc toạ độ (x,y) mà không click, ví dụ để mở menu hover.",
-    parameters: { type: "object", properties: { ref: int(), x: num, y: num } },
+    description: "Move the mouse over an element (ref) or point (x,y) without clicking, e.g. to open a hover menu.",
+    parameters: { type: "object", properties: at },
   },
   {
     name: "type",
-    description: "Gõ văn bản. Nếu có ref thì click vào ô đó trước. clear=true để xoá nội dung cũ. submit=true để nhấn Enter sau khi gõ.",
+    description:
+      "Type text with the real keyboard. With ref, clicks the field first; without ref, types into the focused field. Refused in password/OTP/card fields.",
     parameters: {
       type: "object",
-      properties: { text: { type: "string" }, ref: int(), clear: { type: "boolean" }, submit: { type: "boolean" } },
+      properties: {
+        text: { type: "string" },
+        ref: int("Field to type into (ref from read_page)"),
+        clear: { type: "boolean", description: "Clear the field's existing text first" },
+        submit: { type: "boolean", description: "Press Enter after typing (submit a form/search)" },
+      },
       required: ["text"],
     },
   },
   {
     name: "key",
-    description: 'Nhấn phím hoặc tổ hợp phím, cách nhau bằng dấu cách để nhấn tuần tự. Ví dụ: "Enter", "ctrl+a Backspace", "Tab", "Escape", "ArrowDown".',
+    description: 'Press a key or key combination; separate with spaces to press in sequence. Examples: "Enter", "ctrl+a Backspace", "Tab", "Escape", "ArrowDown".',
     parameters: { type: "object", properties: { keys: { type: "string" } }, required: ["keys"] },
   },
   {
     name: "scroll",
     description:
-      "Cuộn bằng con lăn chuột. direction: down/up/left/right. amount: số 'nấc' (mỗi nấc ~ 300px, mặc định 3, tối đa 20). Có thể cuộn trong một vùng cụ thể bằng ref hoặc x,y.",
+      "Scroll with the mouse wheel to see or load more content (not needed before click/type by ref). amount: wheel notches of ~300px (default 3, max 20). Pass ref or x,y to scroll inside a specific area.",
     parameters: {
       type: "object",
-      properties: { direction: { type: "string", enum: ["down", "up", "left", "right"] }, amount: num, ref: int(), x: num, y: num },
+      properties: { direction: { type: "string", enum: ["down", "up", "left", "right"] }, amount: num, ...at },
       required: ["direction"],
     },
   },
   {
     name: "drag",
-    description: "Kéo thả chuột từ điểm này tới điểm khác. Mỗi đầu dùng ref hoặc toạ độ ảnh screenshot.",
+    description: "Press the mouse at the start point, drag to the end point and release (drag and drop, sliders). Each end takes a ref or coordinates on the most recent screenshot.",
     parameters: {
       type: "object",
       properties: { from_ref: int(), from_x: num, from_y: num, to_ref: int(), to_x: num, to_y: num },
@@ -84,18 +90,22 @@ export const TOOLS: readonly ToolSchema[] = [
   },
   {
     name: "select_option",
-    description: "Chọn một option trong thẻ <select> (role select trong read_page) theo text hoặc value.",
-    parameters: { type: "object", properties: { ref: int(), value: { type: "string" } }, required: ["ref", "value"] },
+    description: "Choose an option of a native select element (role select in read_page). For custom dropdowns, click to open them and click the item instead.",
+    parameters: { type: "object", properties: { ref: int(), value: { type: "string", description: "The option's visible text or value (see options=[…] in read_page)" } }, required: ["ref", "value"] },
   },
   {
     name: "navigate",
-    description: 'Mở URL trong tab hiện tại. Dùng "back" / "forward" / "reload" để điều hướng lịch sử.',
-    parameters: { type: "object", properties: { url: { type: "string" } }, required: ["url"] },
+    description: "Open a URL in the current tab and wait for it to load.",
+    parameters: {
+      type: "object",
+      properties: { url: { type: "string", description: 'Full URL (https://…), or "back" / "forward" / "reload"' } },
+      required: ["url"],
+    },
   },
   {
     name: "tabs",
     description:
-      'Quản lý tab. action="list" liệt kê tab, "switch" chuyển sang tab_id, "new" mở tab mới với url, "close" đóng tab_id (chỉ tab do chính bạn mở).',
+      'Manage tabs. action="list" lists tabs, "switch" moves to tab_id, "new" opens url in a new tab, "close" closes tab_id (only tabs you opened).',
     parameters: {
       type: "object",
       properties: { action: { type: "string", enum: ["list", "switch", "new", "close"] }, tab_id: int(), url: { type: "string" } },
@@ -104,7 +114,7 @@ export const TOOLS: readonly ToolSchema[] = [
   },
   {
     name: "wait",
-    description: "Đợi một lúc (giây, tối đa 10) để trang tải xong hoặc animation kết thúc.",
+    description: "Wait (seconds, max 10) when the page needs time: slow content, animations, results that update later. Actions already wait for page loads; don't wait after every step.",
     parameters: { type: "object", properties: { seconds: num }, required: ["seconds"] },
   },
 ]

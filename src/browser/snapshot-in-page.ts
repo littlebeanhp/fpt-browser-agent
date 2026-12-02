@@ -1,10 +1,23 @@
 /**
  * Runs in the page (isolated world) through chrome.scripting: must stay self-contained (no imports, no outer
  * references). Lists interactive elements with numeric refs, stored in globalThis.__fptAgentRefs.
+ * Refs are stable for the document's lifetime: an element keeps its number across snapshots, so a ref the
+ * model read earlier can never silently point at a different element after the page re-renders.
  */
 export function snapshotInPage(maxItems: number): string {
-  const refs = new Map<number, Element>()
-  ;(globalThis as unknown as { __fptAgentRefs: Map<number, Element> }).__fptAgentRefs = refs
+  const g = globalThis as unknown as { __fptAgentRefs?: Map<number, Element>; __fptAgentIds?: WeakMap<Element, number>; __fptAgentNext?: number }
+  const refs = (g.__fptAgentRefs ??= new Map<number, Element>())
+  const ids = (g.__fptAgentIds ??= new WeakMap<Element, number>())
+  for (const [id, el] of refs) if (!el.isConnected) refs.delete(id)
+  const refOf = (el: Element) => {
+    let id = ids.get(el)
+    if (id === undefined) {
+      id = g.__fptAgentNext = (g.__fptAgentNext ?? 0) + 1
+      ids.set(el, id)
+    }
+    refs.set(id, el)
+    return id
+  }
   const TAGS = new Set(["A", "BUTTON", "INPUT", "SELECT", "TEXTAREA", "SUMMARY"])
   const ROLES = new Set([
     "button", "link", "checkbox", "radio", "tab", "menuitem", "menuitemcheckbox", "menuitemradio", "option",
@@ -114,9 +127,8 @@ export function snapshotInPage(maxItems: number): string {
   walk(document)
 
   const ordered = [...found.filter((f) => f.inView), ...found.filter((f) => !f.inView)].slice(0, maxItems)
-  const lines = ordered.map(({ el, inView }, i) => {
-    const id = i + 1
-    refs.set(id, el)
+  const lines = ordered.map(({ el, inView }) => {
+    const id = refOf(el)
     let line = `[${id}] ${roleOf(el)} "${nameOf(el)}"`
     if (el.tagName === "INPUT" || el.tagName === "TEXTAREA") {
       const i = el as HTMLInputElement
