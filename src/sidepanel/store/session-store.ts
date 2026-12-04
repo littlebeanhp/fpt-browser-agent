@@ -9,7 +9,7 @@ import { EventType } from "@/agent/agui"
 /** Events after which the session's tab (title, URL) may have changed. */
 const REFRESH_TAB = new Set<EventType>([EventType.STEP_STARTED, EventType.TOOL_CALL_RESULT, EventType.RUN_FINISHED, EventType.RUN_ERROR])
 
-const COLORS: GroupColor[] = ["orange", "blue", "green", "purple", "pink", "cyan", "red", "yellow", "grey"]
+const COLORS: GroupColor[] = ["blue","green", "purple", "pink", "cyan", "red", "yellow", "grey"]
 
 interface State {
   sessions: SessionView[]

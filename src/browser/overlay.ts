@@ -34,12 +34,12 @@ function overlayInPage(op: OverlayOp): void {
     const root = host.attachShadow({ mode: "open" })
     const style = document.createElement("style")
     style.textContent = `
-      .glow{position:fixed;inset:0;box-shadow:inset 0 0 0 3px rgba(255,122,24,.9),inset 0 0 28px rgba(255,122,24,.45);
+      .glow{position:fixed;inset:0;box-shadow:inset 0 0 0 3px rgba(14,165,233,.9),inset 0 0 28px rgba(14,165,233,.45);
         animation:p 2s ease-in-out infinite}
-      @keyframes p{50%{box-shadow:inset 0 0 0 3px rgba(255,122,24,.6),inset 0 0 14px rgba(255,122,24,.25)}}
+      @keyframes p{50%{box-shadow:inset 0 0 0 3px rgba(14,165,233,.6),inset 0 0 14px rgba(14,165,233,.25)}}
       .cur{position:fixed;left:0;top:0;width:26px;height:26px;transform:translate(-4px,-3px);
         transition:left .4s cubic-bezier(.4,0,.2,1),top .4s cubic-bezier(.4,0,.2,1);filter:drop-shadow(0 2px 3px rgba(0,0,0,.4))}
-      .ring{position:fixed;width:34px;height:34px;margin:-17px 0 0 -17px;border-radius:50%;border:3px solid #ff7a18;
+      .ring{position:fixed;width:34px;height:34px;margin:-17px 0 0 -17px;border-radius:50%;border:3px solid #0ea5e9;
         animation:r .5s ease-out forwards}
       @keyframes r{from{transform:scale(.3);opacity:1}to{transform:scale(1.4);opacity:0}}
       @media (prefers-reduced-motion:reduce){.glow,.ring{animation:none}.cur{transition:none}}`
@@ -51,7 +51,7 @@ function overlayInPage(op: OverlayOp): void {
     svg.setAttribute("class", "cur")
     const path = document.createElementNS(NS, "path")
     path.setAttribute("d", "M4 2.5 L19.5 11 L12.5 13 L9 20.5 Z")
-    path.setAttribute("fill", "#ff7a18")
+    path.setAttribute("fill", "#0ea5e9")
     path.setAttribute("stroke", "#fff")
     path.setAttribute("stroke-width", "1.6")
     path.setAttribute("stroke-linejoin", "round")

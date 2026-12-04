@@ -41,7 +41,7 @@ export class Agent {
   running = false
 
   constructor(private readonly opts: AgentOptions) {
-    this.tabs = new SessionTabs(opts.label ?? "Agent", opts.color ?? "orange", opts.isTabTaken)
+    this.tabs = new SessionTabs(opts.label ?? "Agent", opts.color ?? "blue", opts.isTabTaken)
   }
 
   reset() {

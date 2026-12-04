@@ -1,4 +1,4 @@
-import { Eye, MousePointer2, Settings, SquarePen } from "lucide-react"
+import { Eye, Settings, SquarePen } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { providerById } from "@/shared/providers"
 import { isConfigured, type Settings as AgentSettings } from "@/shared/settings"
@@ -20,9 +20,7 @@ export function AppHeader({ settings, settingsOpen, canClear, onClear, onToggleS
   return (
     <header className="flex h-12 items-center gap-2 border-b bg-card pr-2 pl-3">
       <div className="flex shrink-0 items-center gap-2 font-semibold">
-        <span className="grid size-6 place-items-center rounded-[7px] bg-linear-135 from-[#ff9a4d] to-primary text-white" aria-hidden>
-          <MousePointer2 className="size-3.5" fill="currentColor" />
-        </span>
+        <img src="icons/logo.png" alt="" className="size-6 shrink-0" aria-hidden />
         <span className="text-base tracking-tight">Browser Agent</span>
       </div>
       <Tip label={ready ? `${provider} · ${settings!.model}` : t("header.notConfiguredTip")}>
