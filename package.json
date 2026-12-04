@@ -1,6 +1,6 @@
 {
   "name": "fpt-browser-agent",
-  "version": "0.2.3",
+  "version": "0.2.4",
   "description": "AI browser agent Chrome extension: automates your real Chrome via CDP with FPT AI Token Factory, OpenRouter or any OpenAI-compatible LLM",
   "license": "Apache-2.0",
   "author": "Dao Khoi Nguyen <dknguyen2304@gmail.com>",
