@@ -57,6 +57,7 @@ only for a server on your own computer, `localhost`).
 - `scripting`: read the page's text and interactive elements, and show the agent's cursor on the page.
 - `tabs`, `tabGroups`: know the active tab, open/switch/close tabs for the agent, and group each session's tabs.
 - `sidePanel`: show the chat interface in Chrome's side panel.
+- `downloads`: save files the agent creates for you (reports, CSV, JSON, screenshots…) into `Downloads/FPT Browser Agent`. Can be turned off in Settings.
 - `notifications` (optional, asked when you save the setting): tell you when a task is done or needs you while you are not looking at the panel.
 - `storage`: save your settings and API keys on your device.
 - Host access to all sites: the agent can work on whichever website you ask it to, and call the AI provider you
@@ -125,6 +126,7 @@ server chạy trên chính máy bạn, `localhost`).
 - `scripting`: đọc văn bản và phần tử tương tác của trang, hiển thị con trỏ của agent trên trang.
 - `tabs`, `tabGroups`: biết tab đang mở, mở/chuyển/đóng tab cho agent, gom tab của mỗi phiên vào một nhóm.
 - `sidePanel`: hiển thị giao diện chat trong side panel của Chrome.
+- `downloads`: lưu file agent tạo cho bạn (báo cáo, CSV, JSON, ảnh chụp…) vào `Downloads/FPT Browser Agent`. Có thể tắt trong Cài đặt.
 - `notifications` (tuỳ chọn, hỏi khi bạn lưu cài đặt): báo khi tác vụ xong hoặc cần bạn lúc bạn không nhìn panel.
 - `storage`: lưu cài đặt và API key trên máy bạn.
 - Quyền truy cập mọi trang web: agent làm việc trên bất kỳ trang nào bạn yêu cầu, và gọi tới nhà cung cấp AI bạn

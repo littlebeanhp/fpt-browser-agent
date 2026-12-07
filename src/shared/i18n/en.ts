@@ -210,4 +210,11 @@ export const en: Messages = {
   "goal.judgeFailed": "Could not check the goal ({reason}); the agent stops here.",
   "composer.goalHint": "Long job: type /goal <goal> and the agent keeps working until it is done.",
   "composer.goalActive": "Working toward the goal · turn {turn}",
+  "tool.save_file": "Save file {name} to Downloads",
+  "tool.screenshotSave": "Screenshot, saved to Downloads",
+  "tool.dialogAccept": "Accept the dialog",
+  "tool.dialogDismiss": "Dismiss the dialog",
+  "tool.handoff": "Asked you to do a step",
+  "feature.saveFiles": "Let the agent save files to Downloads",
+  "feature.saveFiles.hint": "Reports, CSV, JSON, HTML, notes and screenshots are saved to Downloads/FPT Browser Agent.",
 }

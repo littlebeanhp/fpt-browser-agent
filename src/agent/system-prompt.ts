@@ -7,6 +7,7 @@ export interface PromptOptions {
   autoScreenshot: boolean
   confirmRisky?: boolean
   handoffTool?: boolean
+  saveFiles?: boolean
 }
 
 function observation({ vision, autoScreenshot }: PromptOptions): string {
@@ -22,10 +23,11 @@ function observation({ vision, autoScreenshot }: PromptOptions): string {
   ].join("\n")
 }
 
-function extra({ confirmRisky, handoffTool }: PromptOptions): string {
+function extra({ confirmRisky, handoffTool, saveFiles }: PromptOptions): string {
   const lines: string[] = []
   if (confirmRisky !== false) lines.push("- Buttons that send, pay, delete, publish or change an account make the extension ask the user itself. If the user declines you get an error: do not retry or look for another way, report it.")
   if (handoffTool !== false) lines.push("- For steps only the user can do (login, password, OTP, captcha) call handoff with clear instructions instead of just replying.")
+  if (saveFiles !== false) lines.push("- Files: when the user asks you to write, export, create or save a file (report, notes, CSV, JSON, HTML…), call save_file. Never paste the content and ask the user to save it themselves. When they ask for a screenshot, call screenshot with save=true (it also appears in the chat). Afterwards tell them the file name; the folder is Downloads/FPT Browser Agent.")
   return lines.length ? `\n${lines.join("\n")}` : ""
 }
 

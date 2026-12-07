@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest"
 import { classify, matches, normalize } from "@/agent/hitl"
 import { redactUrl, redactUrlsIn } from "@/agent/security"
 import { checkSite } from "@/agent/site-policy"
+import { mimeOf, safeFilename } from "@/agent/save-file"
 import { parseHosts } from "@/shared/settings"
 
 describe("hitl", () => {
@@ -51,5 +52,20 @@ describe("site policy", () => {
   it("ignores non-web URLs and parses host lists", () => {
     expect(() => checkSite("about:blank", { blockedHosts: [], allowedHosts: ["ok.com"] })).not.toThrow()
     expect(parseHosts("https://A.com/x, *.b.com\nA.com")).toEqual(["a.com", "b.com"])
+  })
+})
+
+describe("save file names", () => {
+  it("keeps files inside the folder and under a known extension", () => {
+    expect(safeFilename("../../etc/passwd.txt")).toBe("passwd.txt")
+    expect(safeFilename("C:\\Users\\x\\báo cáo.md")).toBe("báo cáo.md")
+    expect(safeFilename(".hidden.csv")).toBe("hidden.csv")
+    expect(safeFilename("notes")).toBe("notes.txt")
+    expect(() => safeFilename("run.exe")).toThrow(/Cannot save/)
+    expect(() => safeFilename("  ")).toThrow()
+  })
+  it("knows its mime types", () => {
+    expect(mimeOf("a.csv")).toBe("text/csv")
+    expect(mimeOf("a.md")).toBe("text/markdown")
   })
 })

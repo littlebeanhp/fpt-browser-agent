@@ -11,7 +11,7 @@ import { useI18n } from "@/sidepanel/lib/use-i18n"
 type Flag = { [K in keyof Options]: Options[K] extends boolean ? K : never }[keyof Options]
 
 const SAFETY: Flag[] = ["confirmRisky", "redactUrls", "stopButton"]
-const COMFORT: Flag[] = ["notify", "saveChats", "dialogTool", "handoffTool"]
+const COMFORT: Flag[] = ["saveFiles", "notify", "saveChats", "dialogTool", "handoffTool"]
 
 function Toggle({ f, name }: { f: SettingsForm; name: Flag }) {
   const { t } = useI18n()

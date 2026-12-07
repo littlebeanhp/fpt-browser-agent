@@ -14,7 +14,7 @@ export interface ConfirmRequest {
 
 /** What the tools need from the session: the user's settings and a way to ask the user. */
 export interface ToolContext {
-  settings: Pick<Settings, "confirmRisky" | "blockedHosts" | "allowedHosts">
+  settings: Pick<Settings, "confirmRisky" | "blockedHosts" | "allowedHosts"> & Partial<Pick<Settings, "saveFiles" | "vision">>
   /** Resolves true when the user approves. Rejects when the run is stopped. */
   confirm: (req: ConfirmRequest) => Promise<boolean>
   /** Resolves when the user says they are done with the step they were asked to do. */

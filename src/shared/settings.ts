@@ -29,6 +29,8 @@ export interface StoredSettings {
   saveChats: boolean
   dialogTool: boolean
   handoffTool: boolean
+  /** The agent may write files (and save screenshots) to the Downloads folder. */
+  saveFiles: boolean
   /** Host names (a host also covers its subdomains). Blocked: never used. Allowed, if not empty: the only ones. */
   blockedHosts: string[]
   allowedHosts: string[]
@@ -57,6 +59,7 @@ const FALLBACK: StoredSettings = {
   saveChats: true,
   dialogTool: true,
   handoffTool: true,
+  saveFiles: true,
   blockedHosts: [],
   allowedHosts: [],
 }
@@ -118,6 +121,7 @@ export function resolveSettings(stored: Record<string, unknown> | undefined, def
     saveChats: s.saveChats !== false,
     dialogTool: s.dialogTool !== false,
     handoffTool: s.handoffTool !== false,
+    saveFiles: s.saveFiles !== false,
     blockedHosts: parseHosts(s.blockedHosts),
     allowedHosts: parseHosts(s.allowedHosts),
     endpoint: p.id === "custom" ? toChatUrl(s.customEndpoint) : p.url,

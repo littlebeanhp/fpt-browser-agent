@@ -1,6 +1,6 @@
 // One tool call in the activity timeline: icon, what it did, status, result details, screenshot.
 import {
-  ArrowDownUp, Camera, Check, ChevronRight, FileText, Globe, Hand, Hourglass, Keyboard, LayoutGrid, ListChecks,
+  ArrowDownUp, Camera, Check, ChevronRight, Download, FileText, MessageSquare, UserRound, Globe, Hand, Hourglass, Keyboard, LayoutGrid, ListChecks,
   MousePointer2, MousePointerClick, PanelsTopLeft, ScrollText, Wrench, X, type LucideIcon,
 } from "lucide-react"
 import { useState, type ReactNode } from "react"
@@ -16,7 +16,7 @@ import type { Step } from "@/sidepanel/store/session-reducer"
 const ICONS: Record<string, LucideIcon> = {
   read_page: FileText, get_text: ScrollText, screenshot: Camera, click: MousePointerClick, hover: MousePointer2,
   type: Keyboard, key: Keyboard, scroll: ArrowDownUp, drag: Hand, select_option: ListChecks, navigate: Globe,
-  tabs: PanelsTopLeft, wait: Hourglass, render_ui: LayoutGrid,
+  tabs: PanelsTopLeft, wait: Hourglass, render_ui: LayoutGrid, save_file: Download, dialog: MessageSquare, handoff: UserRound,
 }
 
 const str = (v: unknown, n = 60) => String(v ?? "").slice(0, n)
@@ -31,9 +31,9 @@ export function describe(name: string, a: Record<string, unknown>): ReactNode {
   switch (name) {
     case "read_page":
     case "get_text":
-    case "screenshot":
     case "render_ui":
       return t(`tool.${name}`)
+    case "screenshot": return t(a.save === true ? "tool.screenshotSave" : "tool.screenshot")
     case "click": return tn(a.double ? "tool.doubleClick" : a.button === "right" ? "tool.rightClick" : "tool.click", { at })
     case "hover": return tn("tool.hover", { at })
     case "type": {
@@ -53,6 +53,9 @@ export function describe(name: string, a: Record<string, unknown>): ReactNode {
       const detail = [str(a.action, 10), a.tab_id !== undefined ? str(a.tab_id) : "", a.url !== undefined ? str(a.url, 120) : ""].filter(Boolean).join(" ")
       return t("tool.tabs", { detail })
     }
+    case "save_file": return tn("tool.save_file", { name: <B>{str(a.filename, 80)}</B> })
+    case "dialog": return t(a.action === "accept" ? "tool.dialogAccept" : "tool.dialogDismiss")
+    case "handoff": return t("tool.handoff")
     case "wait": return t("tool.wait", { s: str(a.seconds, 4) })
     default: return str(name)
   }

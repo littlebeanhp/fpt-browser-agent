@@ -1,6 +1,7 @@
 // Executes one tool call on a session's tab.
 import * as B from "@/browser"
 import { checkTypedText, keysWriteText, safeUrl } from "@/agent/security"
+import { saveDataUrl, saveText } from "@/agent/save-file"
 import { guardAction, guardSite, type ToolContext } from "@/agent/guard"
 import type { SessionTabs } from "@/agent/session-tabs"
 
@@ -12,6 +13,11 @@ export interface ToolResult {
 }
 
 type Args = Record<string, unknown>
+
+async function saveShot(ctx: ToolContext | undefined, dataUrl: string, filename: unknown): Promise<string> {
+  if (ctx?.settings.saveFiles === false) return " Saving files is turned off in the user's settings, so it was not saved."
+  return ` Saved to the Downloads folder: ${await saveDataUrl(filename, dataUrl)}.`
+}
 
 /** The URL a navigate/new-tab call would open, when it is a plain web URL (other cases fail in safeUrl). */
 const urlTarget = (raw: unknown): string | undefined => {
@@ -53,7 +59,9 @@ export async function executeTool(tabs: SessionTabs, tabId: number, name: string
       return { text: await B.pageText(tabId), untrusted: true }
     case "screenshot": {
       const image = await B.screenshot(tabId)
-      return { text: `Took a ${image.width}x${image.height}px screenshot (image in the next message).`, image }
+      const saved = a.save === true ? await saveShot(ctx, image.dataUrl, a.filename) : ""
+      const seen = ctx?.settings.vision === false ? " It is shown to the user; you cannot see images." : " (image in the next message)."
+      return { text: `Took a ${image.width}x${image.height}px screenshot.${seen}${saved}`, image }
     }
     case "click": {
       const p = await pointOf(tabId, a)
@@ -124,6 +132,11 @@ export async function executeTool(tabs: SessionTabs, tabId: number, name: string
       const tab = await chrome.tabs.get(tabId)
       // Title and URL are set by the page.
       return { text: `Opened: "${tab.title}" ${tab.url}`, untrusted: true }
+    }
+    case "save_file": {
+      if (ctx?.settings.saveFiles === false) throw new Error("Saving files is turned off in the user's settings. Give the content in the chat instead.")
+      const where = await saveText(a.filename, a.content)
+      return { text: `Saved to the Downloads folder: ${where}. Tell the user the file name.` }
     }
     case "tabs":
       if (a.action === "new") await guardSite(ctx, -1, urlTarget(a.url))

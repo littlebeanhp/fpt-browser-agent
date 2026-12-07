@@ -21,13 +21,14 @@ export interface Options {
   saveChats: boolean
   dialogTool: boolean
   handoffTool: boolean
+  saveFiles: boolean
   blockedHosts: string
   allowedHosts: string
 }
 
 const DEFAULT_OPTIONS: Options = {
   vision: true, autoScreenshot: true, maxSteps: String(DEFAULT_MAX_STEPS), goalMaxTurns: String(DEFAULT_GOAL_TURNS), confirmRisky: true, redactUrls: true, stopButton: true,
-  notify: true, saveChats: true, dialogTool: true, handoffTool: true, blockedHosts: "", allowedHosts: "",
+  notify: true, saveChats: true, dialogTool: true, handoffTool: true, saveFiles: true, blockedHosts: "", allowedHosts: "",
 }
 
 const optionsOf = (s: Settings): Options => ({
@@ -42,6 +43,7 @@ const optionsOf = (s: Settings): Options => ({
   saveChats: s.saveChats,
   dialogTool: s.dialogTool,
   handoffTool: s.handoffTool,
+  saveFiles: s.saveFiles,
   blockedHosts: s.blockedHosts.join("\n"),
   allowedHosts: s.allowedHosts.join("\n"),
 })
@@ -159,6 +161,7 @@ export function useSettingsForm(onSaved: () => void) {
       saveChats: options.saveChats,
       dialogTool: options.dialogTool,
       handoffTool: options.handoffTool,
+      saveFiles: options.saveFiles,
       blockedHosts: parseHosts(options.blockedHosts),
       allowedHosts: parseHosts(options.allowedHosts),
     })

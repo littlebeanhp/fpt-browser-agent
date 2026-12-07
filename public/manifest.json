@@ -35,6 +35,7 @@
   },
   "permissions": [
     "debugger",
+    "downloads",
     "tabs",
     "tabGroups",
     "storage",

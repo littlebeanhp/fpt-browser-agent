@@ -51,7 +51,7 @@ a trusted user event. Everything runs inside the extension: no MCP server, no na
   (not the model) asks before payments, messages, deletions, publishing or account changes.
 - **`/goal` for long jobs** — type `/goal <what must be true when you are done>`: the agent keeps working turn after
   turn, and after each turn a check decides whether the goal is reached, the agent needs you, or it should go on.
-- **Switches, all on by default** (⚙ Settings): confirm risky actions, mask tokens in URLs sent to the model,
+- **Switches, all on by default** (⚙ Settings): save files to Downloads, confirm risky actions, mask tokens in URLs sent to the model,
   Stop button on the page, notifications, keep conversations, JS-dialog handling, hand a step to the user, and
   blocked / allowed site lists.
 - **Multilingual UI** — English, Vietnamese, Japanese.
@@ -151,6 +151,7 @@ this portal`.
 | `drag` | Press, move in steps, release |
 | `select_option` | Picks an option in a `<select>` |
 | `navigate` / `tabs` / `wait` | Open a URL, back/forward/reload; list, switch, open and close tabs; wait |
+| `save_file` | Writes a text file (md, txt, csv, tsv, json, xml, html, yaml, ics…) to `Downloads/FPT Browser Agent`; `screenshot` with `save=true` saves the image there too |
 | `dialog` | Accepts or dismisses a JavaScript dialog (`alert` / `confirm` / `prompt`) that blocks the page |
 | `handoff` | Asks you to do a step yourself (login, OTP, captcha) and waits until you press "Done" |
 | `render_ui` | Shows results as `cards`, `table`, `stats`, `links` or `callout` components, together with the final answer (no extra LLM round trip) |

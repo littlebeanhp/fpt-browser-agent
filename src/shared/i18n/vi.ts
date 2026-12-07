@@ -207,6 +207,13 @@ export const vi = {
   "goal.judgeFailed": "Không kiểm tra được mục tiêu ({reason}); agent dừng ở đây.",
   "composer.goalHint": "Việc dài: gõ /goal <mục tiêu> để agent làm tới khi xong.",
   "composer.goalActive": "Đang theo mục tiêu · lượt {turn}",
+  "tool.save_file": "Lưu file {name} vào Downloads",
+  "tool.screenshotSave": "Chụp màn hình và lưu vào Downloads",
+  "tool.dialogAccept": "Chấp nhận hộp thoại",
+  "tool.dialogDismiss": "Đóng hộp thoại",
+  "tool.handoff": "Nhờ bạn làm một bước",
+  "feature.saveFiles": "Cho agent lưu file vào Downloads",
+  "feature.saveFiles.hint": "Báo cáo, CSV, JSON, HTML, ghi chú và ảnh chụp màn hình được lưu vào Downloads/FPT Browser Agent.",
 }
 
 export type MessageKey = keyof typeof vi

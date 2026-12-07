@@ -19,6 +19,7 @@ export async function featureTests(panel, page, tabId) {
     })
     const run = (name, args, ctx) => executeTool(agent.tabs, tabId, name, args, ctx).then((x) => `OK ${x.text}`, (e) => `ERR ${e.message}`)
     const out = {}
+    const stamp = Date.now()
     let snap = await B.snapshot(tabId)
     const pay = refOf(snap, '"Thanh toán"')
     out.declined = await run("click", { ref: pay }, mk(false))
@@ -49,6 +50,18 @@ export async function featureTests(panel, page, tabId) {
     await run("type", { ref: refOf(snap, '"Họ tên'), text: "send", submit: true }, mk(false))
     out.typedSendAsked = asked.length
     // The Stop button on the page: first press arms it, second presses stop.
+    // Files for the user: a text file and a screenshot land in Downloads.
+    out.saveCsv = await run("save_file", { filename: `../e2e-${stamp} bang gia.csv`, content: "a,b\n1,2\n" }, mk(true))
+    out.saveBad = await run("save_file", { filename: "x.exe", content: "x" }, mk(true))
+    out.saveOff = await run("save_file", { filename: "x.txt", content: "x" }, mk(true, { saveFiles: false }))
+    out.shot = await run("screenshot", { save: true, filename: `e2e-${stamp}-trang` }, mk(true))
+    await new Promise((r) => setTimeout(r, 500))
+    out.downloads = (await chrome.downloads.search({ orderBy: ["-startTime"], limit: 5 })).map((d) => `${d.filename.split(/[\\/]/).slice(-2).join("/")}:${d.state}:${d.bytesReceived || d.fileSize}`)
+    // Leave no test files in the user's Downloads.
+    for (const d of await chrome.downloads.search({ filenameRegex: `e2e-${stamp}` })) {
+      await chrome.downloads.removeFile(d.id).catch(() => {})
+      await chrome.downloads.erase({ id: d.id })
+    }
     B.configureStopButton({ stop: "Stop", confirm: "Again", stopped: "Stopped" })
     await B.showOverlay(tabId)
     out.stopBtn = await chrome.scripting.executeScript({ target: { tabId }, func: () => {
@@ -77,6 +90,9 @@ export async function featureTests(panel, page, tabId) {
   check("JS dialog is detected", r.dialogSeen === "Chắc chắn?", String(r.dialogSeen))
   check("dialog tool answers it", r.dialogAnswer.startsWith("OK") && r.dialogValue === true, `${r.dialogAnswer} / ${r.dialogValue}`)
   check("text typed into a field is not taken for a button label", r.typedSendAsked === 0, `asked ${r.typedSendAsked}`)
+  check("save_file writes a csv to Downloads (path stripped)", r.saveCsv.startsWith("OK") && r.downloads.some((d) => / bang gia\.csv:complete/.test(d)) && /FPT Browser Agent\/e2e-\d+ bang gia\.csv/.test(r.saveCsv), `${r.saveCsv} / ${r.downloads}`)
+  check("save_file refuses unknown extensions and honours the setting", r.saveBad.startsWith("ERR") && r.saveOff.startsWith("ERR"), `${r.saveBad} / ${r.saveOff}`)
+  check("screenshot save=true writes an image", r.shot.startsWith("OK") && r.downloads.some((d) => /-trang\.(jpg|png):complete/.test(d)), `${r.shot} / ${r.downloads}`)
   check("on-page Stop button arms then stops", r.stopBtn === "Again|Stopped", String(r.stopBtn))
   check("handoff waits for the user then returns", r.handoff.startsWith("OK"), r.handoff)
 }

@@ -3,7 +3,7 @@ import { UI_BLOCK_TYPES } from "@/shared/ui-spec"
 
 export type ToolName =
   | "read_page" | "get_text" | "screenshot" | "click" | "hover" | "type" | "key"
-  | "scroll" | "drag" | "select_option" | "navigate" | "tabs" | "wait" | "dialog" | "handoff" | "render_ui"
+  | "scroll" | "drag" | "select_option" | "navigate" | "tabs" | "wait" | "dialog" | "handoff" | "save_file" | "render_ui"
 
 interface ToolSchema {
   name: ToolName
@@ -31,8 +31,22 @@ export const TOOLS: readonly ToolSchema[] = [
   },
   {
     name: "screenshot",
-    description: "Capture the visible part of the tab. x,y pixel coordinates on it can be used by click/hover/scroll/drag.",
-    parameters: { type: "object", properties: {} },
+    description:
+      "Capture the visible part of the tab. x,y pixel coordinates on it can be used by click/hover/scroll/drag. The image is also shown to the user in the chat. When the user asks for a screenshot (to see it or keep it), pass save=true: it is saved as an image file in their Downloads folder.",
+    parameters: {
+      type: "object",
+      properties: { save: { type: "boolean", description: "Also save the image to the user's Downloads folder" }, filename: str("Optional file name for save=true, e.g. invoice-page.png") },
+    },
+  },
+  {
+    name: "save_file",
+    description:
+      "Create a file for the user in their Downloads folder (subfolder FPT Browser Agent): a report or notes (md, txt, html), a table (csv, tsv), data (json, xml, yaml), a calendar (ics). Use it whenever the user asks you to write, export, create or save a file: do NOT paste the content in the chat and ask them to save it themselves. Text only, up to 2 MB.",
+    parameters: {
+      type: "object",
+      properties: { filename: str("File name with extension, e.g. report.md or prices.csv (no folders)"), content: str("The complete file content") },
+      required: ["filename", "content"],
+    },
   },
   {
     name: "click",
@@ -195,8 +209,10 @@ export interface ToolOptions {
   vision: boolean
   dialogTool?: boolean
   handoffTool?: boolean
+  saveFiles?: boolean
 }
 
-export function toolsFor({ vision, dialogTool = true, handoffTool = true }: ToolOptions) {
-  return TOOLS.filter((t) => (vision || t.name !== "screenshot") && (dialogTool || t.name !== "dialog") && (handoffTool || t.name !== "handoff")).map((t) => ({ type: "function" as const, function: t }))
+export function toolsFor({ vision, dialogTool = true, handoffTool = true, saveFiles = true }: ToolOptions) {
+  // A text-only model cannot look at a screenshot, but the user can still ask for one to keep.
+  return TOOLS.filter((t) => (vision || saveFiles || t.name !== "screenshot") && (saveFiles || t.name !== "save_file") && (dialogTool || t.name !== "dialog") && (handoffTool || t.name !== "handoff")).map((t) => ({ type: "function" as const, function: t }))
 }

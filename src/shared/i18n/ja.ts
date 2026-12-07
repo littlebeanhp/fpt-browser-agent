@@ -207,4 +207,11 @@ export const ja: Messages = {
   "goal.judgeFailed": "目標を確認できませんでした({reason})。ここで停止します。",
   "composer.goalHint": "長い作業: /goal <目標> と入力すると完了までエージェントが続けます。",
   "composer.goalActive": "目標に向けて作業中 · ターン{turn}",
+  "tool.save_file": "ファイル {name} をダウンロードに保存",
+  "tool.screenshotSave": "スクリーンショットをダウンロードに保存",
+  "tool.dialogAccept": "ダイアログを承認",
+  "tool.dialogDismiss": "ダイアログを閉じる",
+  "tool.handoff": "手動操作を依頼",
+  "feature.saveFiles": "ファイルのダウンロード保存を許可",
+  "feature.saveFiles.hint": "レポート・CSV・JSON・HTML・メモ・スクリーンショットを Downloads/FPT Browser Agent に保存します。",
 }
