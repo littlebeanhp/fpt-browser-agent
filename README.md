@@ -207,6 +207,28 @@ Only to the LLM provider you configured. See [PRIVACY.md](PRIVACY.md).
 - Older tool results are shortened so long conversations fit the model's context.
 - Chat history and sessions are lost when the side panel closes; each Chrome window has its own panel and sessions.
 
+## Firefox
+
+A Firefox build (Firefox 140+) comes from the same source:
+
+```bash
+npm run build:firefox   # → dist-firefox/ (manifest with background.scripts, sidebar_action, gecko id)
+npm run pack:firefox    # → fpt-browser-agent-firefox-<version>.zip (web-ext build)
+npm run lint:firefox    # addons.mozilla.org linter
+```
+
+Try it: `about:debugging#/runtime/this-firefox` → **Load Temporary Add-on…** → `dist-firefox/manifest.json`, then click
+the toolbar button (or Ctrl+Shift+E) to open the sidebar. A permanent install needs the zip signed on
+[addons.mozilla.org](https://addons.mozilla.org/developers/) (listed or unlisted).
+
+Differences from Chrome, because Firefox has no `chrome.debugger` (CDP) or `sidePanel` API:
+- Clicks, typing, keys and scrolling are DOM events dispatched in the page (`src/browser/firefox-input.ts`), so they are
+  untrusted (`isTrusted: false`). Most sites accept them; some strict widgets, file pickers and anti-bot checks don't.
+- Screenshots use `tabs.captureTab`; JavaScript dialogs (`alert`/`confirm`) are not detected.
+- The panel is a sidebar; there is no yellow "debugging" bar.
+
+The add-on ID is set in `vite.config.ts` (`GECKO_ID`); keep it once the add-on is published.
+
 ## Development
 
 Stack: React 19, Vite 8, TypeScript, Tailwind CSS v4, shadcn/ui (Radix), trimmed AI Elements, `@ag-ui/core`. Vite
@@ -258,6 +280,7 @@ Windows pass the `chrome.exe` path: `node test/e2e.mjs "<path>"`.
 
 `.github/workflows/release.yml` runs on `v*` tags: typecheck, unit tests, e2e (mock API), then packs `dist/` into
 `fpt-browser-agent-<version>.zip` and creates a GitHub Release (usable for the Chrome Web Store and Load unpacked).
+The Firefox zip is built locally with `npm run pack:firefox`.
 
 ```bash
 # 1. Bump the version in both package.json and public/manifest.json (they must match)

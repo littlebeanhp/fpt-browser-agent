@@ -1,8 +1,17 @@
-// Service worker: opens the side panel from the toolbar icon, and cleans up after a panel that went away.
+// Background: opens the side panel (Chrome) or sidebar (Firefox) from the toolbar icon, and cleans up after a
+// panel that went away.
 
-const enablePanel = () => chrome.sidePanel.setPanelBehavior({ openPanelOnActionClick: true }).catch(console.error)
-chrome.runtime.onInstalled.addListener(enablePanel)
-chrome.runtime.onStartup.addListener(enablePanel)
+if (__FIREFOX__) {
+  // Firefox has no sidePanel API: the toolbar button toggles the sidebar (must run inside the click handler).
+  const sidebar = (globalThis as unknown as { browser?: { sidebarAction?: { toggle(): Promise<void> } } }).browser?.sidebarAction
+  chrome.action.onClicked.addListener(() => {
+    sidebar?.toggle().catch(console.error)
+  })
+} else {
+  const enablePanel = () => chrome.sidePanel.setPanelBehavior({ openPanelOnActionClick: true }).catch(console.error)
+  chrome.runtime.onInstalled.addListener(enablePanel)
+  chrome.runtime.onStartup.addListener(enablePanel)
+}
 
 /**
  * Each side panel keeps a port open and reports the tabs it has the debugger on. Chrome does not detach them
@@ -17,7 +26,7 @@ chrome.runtime.onConnect.addListener((port) => {
   })
   port.onDisconnect.addListener(async () => {
     for (const tabId of tabIds) {
-      await chrome.debugger.detach({ tabId }).catch(() => {})
+      if (!__FIREFOX__) await chrome.debugger.detach({ tabId }).catch(() => {})
       await chrome.scripting
         .executeScript({ target: { tabId }, func: () => document.getElementById("__fpt_agent_overlay")?.remove() })
         .catch(() => {})

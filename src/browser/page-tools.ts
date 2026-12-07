@@ -108,7 +108,8 @@ function focusInFrame(): FrameFocus {
   return { top, inChild, kind }
 }
 
-const RESTRICTED = /^(chrome|chrome-extension|chrome-untrusted|devtools|edge|view-source|about):|^https:\/\/chromewebstore\.google\.com\//
+const RESTRICTED =
+  /^(chrome|chrome-extension|chrome-untrusted|devtools|edge|view-source|about|moz-extension|resource):|^https:\/\/(chromewebstore\.google\.com|addons\.mozilla\.org)\//
 
 /**
  * If the focused field holds a secret (password, OTP, card number/CVC), a short description of it; else "".

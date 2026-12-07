@@ -1,5 +1,5 @@
 // Real mouse input through CDP: a smooth pointer path, then press/release.
-import { attach, cdp, pause } from "@/browser/cdp"
+import { attach, cdp, pause, send } from "@/browser/cdp"
 import { clickOverlay, cursorPos, moveOverlay } from "@/browser/overlay"
 
 export type Point = { x: number; y: number }
@@ -57,9 +57,7 @@ export async function drag(tabId: number, from: Point, to: Point): Promise<void>
     await pause(tabId, 80)
   } finally {
     // Never leave the button held down, even when the drag is cancelled.
-    await chrome.debugger
-      .sendCommand({ tabId }, "Input.dispatchMouseEvent", { type: "mouseReleased", x: to.x, y: to.y, button: "left", buttons: 0, clickCount: 1 })
-      .catch(() => {})
+    await send(tabId, "Input.dispatchMouseEvent", { type: "mouseReleased", x: to.x, y: to.y, button: "left", buttons: 0, clickCount: 1 }).catch(() => {})
   }
 }
 

@@ -1,7 +1,11 @@
 // chrome.debugger (Chrome DevTools Protocol) sessions, script injection, and per-tab cancellation.
+// The Firefox build has no chrome.debugger: commands go to firefox-input.ts, which emulates them in the page.
 import { sleep } from "@/shared/async"
+import { firefoxSend } from "@/browser/firefox-input"
 
 export { sleep, withTimeout } from "@/shared/async"
+
+const FIREFOX = __FIREFOX__
 
 const PROTOCOL = "1.3"
 const attached = new Set<number>()
@@ -14,18 +18,20 @@ const dialogs = new Map<number, { type: string; message: string }>()
 
 const notify = () => listeners.forEach((cb) => cb([...attached]))
 
-chrome.debugger.onDetach.addListener((source) => {
-  if (source.tabId !== undefined) dialogs.delete(source.tabId)
-  if (source.tabId !== undefined && attached.delete(source.tabId)) notify()
-})
+if (!FIREFOX) {
+  chrome.debugger.onDetach.addListener((source) => {
+    if (source.tabId !== undefined) dialogs.delete(source.tabId)
+    if (source.tabId !== undefined && attached.delete(source.tabId)) notify()
+  })
 
-chrome.debugger.onEvent.addListener((source, method, params) => {
-  if (source.tabId === undefined) return
-  if (method === "Page.javascriptDialogOpening") {
-    const p = params as { type?: string; message?: string }
-    dialogs.set(source.tabId, { type: p.type ?? "alert", message: String(p.message ?? "").slice(0, 500) })
-  } else if (method === "Page.javascriptDialogClosed") dialogs.delete(source.tabId)
-})
+  chrome.debugger.onEvent.addListener((source, method, params) => {
+    if (source.tabId === undefined) return
+    if (method === "Page.javascriptDialogOpening") {
+      const p = params as { type?: string; message?: string }
+      dialogs.set(source.tabId, { type: p.type ?? "alert", message: String(p.message ?? "").slice(0, 500) })
+    } else if (method === "Page.javascriptDialogClosed") dialogs.delete(source.tabId)
+  })
+}
 
 /** The dialog blocking this tab, if any. */
 export const pendingDialog = (tabId: number) => dialogs.get(tabId)
@@ -59,6 +65,12 @@ export async function attach(tabId: number): Promise<void> {
   // A cancelled tool must not re-attach a tab the session has already released.
   checkAborted(tabId)
   if (attached.has(tabId)) return
+  if (FIREFOX) {
+    // No debugger to attach: just track the tab so the background can clean up its overlay.
+    attached.add(tabId)
+    notify()
+    return
+  }
   try {
     await chrome.debugger.attach({ tabId }, PROTOCOL)
   } catch (e) {
@@ -78,14 +90,16 @@ export async function detach(tabId: number): Promise<void> {
   if (!attached.has(tabId)) return
   attached.delete(tabId)
   notify()
-  await chrome.debugger.detach({ tabId }).catch(() => {})
+  if (!FIREFOX) await chrome.debugger.detach({ tabId }).catch(() => {})
 }
 
 export async function detachAll(): Promise<void> {
   for (const tabId of [...attached]) await detach(tabId)
 }
 
-function send<T = unknown>(tabId: number, method: string, params: object = {}): Promise<T> {
+/** One command without attaching first or checking the abort signal (cleanup paths). */
+export function send<T = unknown>(tabId: number, method: string, params: object = {}): Promise<T> {
+  if (FIREFOX) return firefoxSend(tabId, method, params as Record<string, unknown>) as Promise<T>
   return chrome.debugger.sendCommand({ tabId }, method, params) as Promise<T>
 }
 
