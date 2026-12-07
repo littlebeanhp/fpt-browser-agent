@@ -13,7 +13,6 @@ declare const __TEST_HOOKS__: boolean
 
 startDebuggerLease()
 void wireTabEvents()
-store.create()
 // Best-effort cleanup when the panel closes; the background finishes it when the panel's port drops.
 addEventListener("pagehide", () => store.disposeAll())
 
@@ -21,7 +20,7 @@ addEventListener("pagehide", () => store.disposeAll())
 if (__TEST_HOOKS__) Object.assign(globalThis, { __fpt: { B, Agent, executeTool, store } })
 
 // The UI language is read before the first render, so the panel never flashes in another language.
-void initLang().finally(() =>
+void Promise.all([initLang(), store.restore()]).finally(() =>
   createRoot(document.getElementById("root")!).render(
     <StrictMode>
       <App />

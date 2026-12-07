@@ -7,6 +7,7 @@ import { Alert, AlertDescription } from "@/components/ui/alert"
 import type { Item, SessionView } from "@/sidepanel/store/session-reducer"
 import { ActivityGroup } from "@/sidepanel/components/activity-group"
 import { EmptyState } from "@/sidepanel/components/empty-state"
+import { PendingCard } from "@/sidepanel/components/pending-card"
 import { GenerativeUi } from "@/sidepanel/components/generative-ui"
 import { textOf } from "@/shared/i18n"
 import { useI18n } from "@/sidepanel/lib/use-i18n"
@@ -68,6 +69,7 @@ export function Conversation({ session, onPick }: { session: SessionView; onPick
           {session.items.map((item) => (
             <Row key={item.id} item={item} />
           ))}
+          {session.pending && <PendingCard session={session} pending={session.pending} />}
           {waiting && <Shimmer className="text-xs">{t("conversation.reading")}</Shimmer>}
         </ConversationContent>
       )}

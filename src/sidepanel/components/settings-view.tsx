@@ -6,6 +6,7 @@ import { LANGS, setLang, textOf, type Lang } from "@/shared/i18n"
 import { useI18n } from "@/sidepanel/lib/use-i18n"
 import { useSettingsForm } from "@/sidepanel/store/use-settings-form"
 import { ConnectionSection } from "@/sidepanel/components/settings-connection"
+import { FeaturesSection } from "@/sidepanel/components/settings-features"
 import { ModelSection, OptionsSection } from "@/sidepanel/components/settings-model"
 
 export function SettingsView({ onClose, canClose }: { onClose: () => void; canClose: boolean }) {
@@ -39,6 +40,7 @@ export function SettingsView({ onClose, canClose }: { onClose: () => void; canCl
       <div className="flex flex-1 flex-col gap-3 overflow-y-auto p-3">
         <ConnectionSection f={f} />
         <ModelSection f={f} />
+        <FeaturesSection f={f} />
         <OptionsSection f={f} />
       </div>
       <div className="flex items-center gap-3 border-t bg-background p-3">

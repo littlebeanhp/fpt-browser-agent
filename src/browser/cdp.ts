@@ -9,11 +9,33 @@ const listeners = new Set<(tabIds: number[]) => void>()
 /** The signal of the tool call currently driving each tab: every CDP command checks it first. */
 const signals = new Map<number, AbortSignal>()
 
+/** JavaScript dialogs (alert/confirm/prompt/beforeunload) currently open, per tab: they block the page until answered. */
+const dialogs = new Map<number, { type: string; message: string }>()
+
 const notify = () => listeners.forEach((cb) => cb([...attached]))
 
 chrome.debugger.onDetach.addListener((source) => {
+  if (source.tabId !== undefined) dialogs.delete(source.tabId)
   if (source.tabId !== undefined && attached.delete(source.tabId)) notify()
 })
+
+chrome.debugger.onEvent.addListener((source, method, params) => {
+  if (source.tabId === undefined) return
+  if (method === "Page.javascriptDialogOpening") {
+    const p = params as { type?: string; message?: string }
+    dialogs.set(source.tabId, { type: p.type ?? "alert", message: String(p.message ?? "").slice(0, 500) })
+  } else if (method === "Page.javascriptDialogClosed") dialogs.delete(source.tabId)
+})
+
+/** The dialog blocking this tab, if any. */
+export const pendingDialog = (tabId: number) => dialogs.get(tabId)
+
+/** Accepts or dismisses the tab's open dialog (promptText answers a prompt). */
+export async function handleDialog(tabId: number, accept: boolean, promptText?: string): Promise<void> {
+  if (!dialogs.has(tabId)) throw new Error("No dialog is open in this tab.")
+  await cdp(tabId, "Page.handleJavaScriptDialog", { accept, ...(promptText !== undefined ? { promptText } : {}) })
+  dialogs.delete(tabId)
+}
 
 /** Called with the attached tab ids whenever they change (the background detaches them if the panel dies). */
 export function onAttachedChange(cb: (tabIds: number[]) => void): () => void {

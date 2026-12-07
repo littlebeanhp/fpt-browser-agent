@@ -3,8 +3,12 @@ import { useSyncExternalStore } from "react"
 import { Agent } from "@/agent/agent"
 import type { GroupColor } from "@/agent/session-tabs"
 import { getSettings } from "@/shared/settings"
-import { addUserMessage, emptySession, reduce, type SessionView } from "@/sidepanel/store/session-reducer"
-import { EventType } from "@/agent/agui"
+import { t } from "@/shared/i18n"
+import { addUserMessage, emptySession, reduce, type Pending, type SessionView } from "@/sidepanel/store/session-reducer"
+import { EventType, type AgentEvent } from "@/agent/agui"
+import { parseGoalCommand } from "@/agent/goal"
+import { forgetChats, loadChats, saveChats, type SavedSession } from "@/sidepanel/lib/chat-storage"
+import { notifyIfAway } from "@/sidepanel/lib/notify"
 
 /** Events after which the session's tab (title, URL) may have changed. */
 const REFRESH_TAB = new Set<EventType>([EventType.STEP_STARTED, EventType.TOOL_CALL_RESULT, EventType.RUN_FINISHED, EventType.RUN_ERROR])
@@ -16,8 +20,17 @@ interface State {
   active: number
 }
 
+/** Tell the user (if they are elsewhere) that a run ended. */
+function notifyEnd(ev: AgentEvent) {
+  if (ev.type === EventType.RUN_ERROR) void notifyIfAway(t("notify.error"), ev.message)
+  else if (ev.type === EventType.RUN_FINISHED && (ev.result as { reason?: string } | undefined)?.reason !== "stopped") void notifyIfAway(t("notify.done"), t("notify.doneBody"))
+}
+
 class SessionStore {
   private agents = new Map<number, Agent>()
+  /** Answer callbacks of the question each session is waiting on (approve / hand-off). */
+  private answers = new Map<number, (ok: boolean) => void>()
+  private persistTimer: ReturnType<typeof setTimeout> | undefined
   private state: State = { sessions: [], active: 0 }
   private listeners = new Set<() => void>()
   private seq = 0
@@ -31,6 +44,35 @@ class SessionStore {
   private set(next: State) {
     this.state = next
     this.listeners.forEach((cb) => cb())
+    clearTimeout(this.persistTimer)
+    this.persistTimer = setTimeout(() => void this.persist(), 1000)
+  }
+
+  /** Keeps the conversations in storage, or removes them when "save chats" is off. */
+  private async persist() {
+    const settings = await getSettings()
+    if (!settings.saveChats) return forgetChats()
+    await saveChats(this.state.sessions, (n) => this.agents.get(n)?.history ?? [])
+  }
+
+  /** Puts a question to the user and waits for the answer. Rejects when the run is stopped meanwhile. */
+  private ask(n: number, pending: Pending, signal: AbortSignal): Promise<boolean> {
+    return new Promise((resolve, reject) => {
+      if (signal.aborted) return reject(signal.reason)
+      const end = () => {
+        this.answers.delete(n)
+        this.update(n, (s) => ({ ...s, pending: undefined }))
+      }
+      this.answers.set(n, (ok) => (end(), resolve(ok)))
+      signal.addEventListener("abort", () => (end(), reject(signal.reason)), { once: true })
+      this.update(n, (s) => ({ ...s, pending }))
+      void notifyIfAway(t("notify.needsYou"), pending.kind === "confirm" ? pending.label || pending.host : pending.message)
+    })
+  }
+
+  /** The user's answer to the session's pending question. */
+  answer(n: number, ok: boolean) {
+    this.answers.get(n)?.(ok)
   }
 
   private update(n: number, fn: (s: SessionView) => SessionView) {
@@ -47,9 +89,10 @@ class SessionStore {
     return undefined
   }
 
-  create(): number {
-    const n = ++this.seq
-    const color = COLORS[(n - 1) % COLORS.length]
+  create(saved?: SavedSession): number {
+    const n = saved ? saved.n : ++this.seq
+    this.seq = Math.max(this.seq, n)
+    const color = (saved?.color as GroupColor | undefined) ?? COLORS[(n - 1) % COLORS.length]
     const agent = new Agent({
       getSettings,
       label: String(n),
@@ -57,12 +100,25 @@ class SessionStore {
       onEvent: (ev) => {
         this.update(n, (s) => reduce(s, ev))
         if (REFRESH_TAB.has(ev.type)) void this.refreshTab(n)
+        notifyEnd(ev)
+      },
+      confirm: (req, signal) => this.ask(n, { kind: "confirm", ...req }, signal),
+      handoff: async (message, signal) => {
+        if (!(await this.ask(n, { kind: "handoff", message }, signal))) throw new Error("The user cancelled this step. Stop and tell them what is left to do.")
       },
       isTabTaken: (tabId) => [...this.agents].some(([m, a]) => m !== n && a.tabs.tabId === tabId),
     })
     this.agents.set(n, agent)
-    this.set({ sessions: [...this.state.sessions, emptySession(n, color)], active: n })
+    if (saved) agent.restore(saved.entries)
+    const view = saved ? { ...emptySession(n, color), items: saved.items } : emptySession(n, color)
+    this.set({ sessions: [...this.state.sessions, view], active: n })
     return n
+  }
+
+  /** First start of the panel: the saved conversations (if kept), else one empty session. */
+  async restore() {
+    if ((await getSettings()).saveChats) for (const saved of await loadChats().catch(() => [])) this.create(saved)
+    if (!this.state.sessions.length) this.create()
   }
 
   select(n: number, focusTab = false) {
@@ -85,9 +141,18 @@ class SessionStore {
   send(n: number, text: string) {
     const agent = this.agents.get(n)
     text = text.trim()
-    if (!agent || !text || agent.running) return
-    this.update(n, (s) => addUserMessage(s, text))
-    void agent.run(text)
+    if (!agent || !text) return
+    const cmd = parseGoalCommand(text)
+    if (cmd.kind === "clear") return agent.stop()
+    if (agent.running) return
+    if (cmd.kind === "help") {
+      this.update(n, (s) => ({ ...s, items: [...s.items, { kind: "notice", id: `h${Date.now()}`, text: () => t("composer.goalHint") }] }))
+      return
+    }
+    const goal = cmd.kind === "set" ? cmd.goal : undefined
+    const task = goal ?? text
+    this.update(n, (s) => addUserMessage(s, text, goal))
+    void agent.run(task, goal)
   }
 
   stop(n: number) {
@@ -130,6 +195,12 @@ export async function wireTabEvents(): Promise<void> {
     if (windowId !== myWindow) return
     const n = store.ownerOf(tabId)
     if (n !== undefined && n !== store.getState().active) store.select(n)
+  })
+  // The Stop button the agent draws on its page (only this extension's own scripts can send this).
+  chrome.runtime.onMessage.addListener((msg: { op?: string }, sender) => {
+    if (sender.id !== chrome.runtime.id || msg?.op !== "stop-pressed" || sender.tab?.id === undefined) return
+    const n = store.ownerOf(sender.tab.id)
+    if (n !== undefined) store.stop(n)
   })
   chrome.tabs.onRemoved.addListener(() => store.refreshAllTabs())
   chrome.tabs.onUpdated.addListener((tabId, info) => {

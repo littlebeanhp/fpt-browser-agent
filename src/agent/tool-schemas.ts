@@ -3,7 +3,7 @@ import { UI_BLOCK_TYPES } from "@/shared/ui-spec"
 
 export type ToolName =
   | "read_page" | "get_text" | "screenshot" | "click" | "hover" | "type" | "key"
-  | "scroll" | "drag" | "select_option" | "navigate" | "tabs" | "wait" | "render_ui"
+  | "scroll" | "drag" | "select_option" | "navigate" | "tabs" | "wait" | "dialog" | "handoff" | "render_ui"
 
 interface ToolSchema {
   name: ToolName
@@ -120,6 +120,22 @@ export const TOOLS: readonly ToolSchema[] = [
     parameters: { type: "object", properties: { seconds: num }, required: ["seconds"] },
   },
   {
+    name: "dialog",
+    description:
+      "Answer a JavaScript dialog (alert / confirm / prompt / beforeunload) that is blocking the page. A tool result tells you when one is open: the page does not respond until you answer it.",
+    parameters: {
+      type: "object",
+      properties: { action: { type: "string", enum: ["accept", "dismiss"] }, text: str("Text to enter, for a prompt dialog") },
+      required: ["action"],
+    },
+  },
+  {
+    name: "handoff",
+    description:
+      "Ask the user to do a step themselves (log in, enter a password/OTP/card, solve a captcha, pick a file) and wait until they say they are done. Say exactly what to do. Afterwards call read_page again.",
+    parameters: { type: "object", properties: { message: str("What the user must do, in the user's language") }, required: ["message"] },
+  },
+  {
     name: "render_ui",
     description:
       "Show results to the user as rich components in the chat (does not touch the browser). Use it in your FINAL reply, together with a 1–3 sentence text summary, when the result is structured: several articles/products/search results (cards), a comparison (table), key figures (stats), sources (links), a warning (callout). Put each fact in one place only: details here, the summary in the text. Every URL must come from a page you visited.",
@@ -173,8 +189,14 @@ export const TOOLS: readonly ToolSchema[] = [
 export const RENDER_UI = "render_ui"
 
 /** Tools that act on the page: followed by a load wait and (with vision) an automatic screenshot. */
-export const ACTIONS = new Set<string>(["click", "type", "key", "scroll", "drag", "navigate", "tabs", "select_option", "hover"])
+export const ACTIONS = new Set<string>(["click", "type", "key", "scroll", "drag", "navigate", "tabs", "select_option", "hover", "dialog"])
 
-export function toolsFor(vision: boolean) {
-  return TOOLS.filter((t) => vision || t.name !== "screenshot").map((t) => ({ type: "function" as const, function: t }))
+export interface ToolOptions {
+  vision: boolean
+  dialogTool?: boolean
+  handoffTool?: boolean
+}
+
+export function toolsFor({ vision, dialogTool = true, handoffTool = true }: ToolOptions) {
+  return TOOLS.filter((t) => (vision || t.name !== "screenshot") && (dialogTool || t.name !== "dialog") && (handoffTool || t.name !== "handoff")).map((t) => ({ type: "function" as const, function: t }))
 }

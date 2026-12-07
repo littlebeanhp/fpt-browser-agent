@@ -3,6 +3,7 @@
 // protocol leaves open by key.
 import {
   EventType,
+  type CustomEvent,
   type RunErrorEvent,
   type RunFinishedEvent,
   type RunStartedEvent,
@@ -36,6 +37,7 @@ export type AgentEvent =
   | ToolCallArgsEvent
   | ToolCallEndEvent
   | ToolCallResultEvent
+  | CustomEvent
 
 /** Why a run ended without an error (RUN_FINISHED.result). */
 export type RunEnd = { reason: "answer" } | { reason: "step_limit"; maxSteps: number } | { reason: "stopped" }
@@ -44,6 +46,19 @@ export type RunEnd = { reason: "answer" } | { reason: "step_limit"; maxSteps: nu
 export interface StepMeta {
   step: number
   maxSteps: number
+  /** /goal: which turn of the goal this step belongs to. */
+  turn?: number
+}
+
+/** CUSTOM event "goal": the /goal loop's progress. */
+export const GOAL_EVENT = "goal"
+export type GoalState = "started" | "continue" | "met" | "blocked" | "limit" | "judge_failed"
+export interface GoalValue {
+  state: GoalState
+  turn: number
+  goal?: string
+  reason?: string
+  max?: number
 }
 
 /** TEXT_MESSAGE_START.metadata: `final` = the answer (else a note between tool calls). */
@@ -141,6 +156,10 @@ export class RunEmitter {
   finished(result: RunEnd, usage?: TokenUsage) {
     const outcome = result.reason === "stopped" ? { type: "cancelled" as const } : { type: "success" as const }
     this.ev({ type: EventType.RUN_FINISHED, threadId: this.threadId, runId: this.runId, outcome, result, usage: usage ? [usage] : undefined })
+  }
+
+  goal(value: GoalValue) {
+    this.ev({ type: EventType.CUSTOM, name: GOAL_EVENT, value })
   }
 
   error(message: string) {

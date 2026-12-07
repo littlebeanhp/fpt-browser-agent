@@ -80,6 +80,10 @@ export function OptionsSection({ f }: { f: SettingsForm }) {
             <FieldLabel htmlFor="maxSteps" className="text-xs font-normal text-foreground-2">{t("settings.maxSteps")}</FieldLabel>
             <Input id="maxSteps" type="number" min={5} max={200} step={1} value={f.options.maxSteps} onChange={(e) => set((o) => ({ ...o, maxSteps: e.target.value }))} />
           </Field>
+          <Field className="gap-1">
+            <FieldLabel htmlFor="goalMaxTurns" className="text-xs font-normal text-foreground-2">{t("settings.goalMaxTurns")}</FieldLabel>
+            <Input id="goalMaxTurns" type="number" min={1} max={100} step={1} value={f.options.goalMaxTurns} onChange={(e) => set((o) => ({ ...o, goalMaxTurns: e.target.value }))} />
+          </Field>
         </CollapsibleContent>
       </Collapsible>
     </Card>

@@ -64,7 +64,9 @@ export interface ChatRequest {
   apiKey: string
   model: string
   messages: ApiMessage[]
-  tools: object[]
+  /** Omit (or empty) for a plain text completion, e.g. the goal check. */
+  tools?: object[]
+  maxTokens?: number
   signal: AbortSignal
 }
 
@@ -72,10 +74,9 @@ export async function chatCompletion(req: ChatRequest): Promise<AssistantReply> 
   const body = JSON.stringify({
     model: req.model,
     messages: req.messages,
-    tools: req.tools,
-    tool_choice: "auto",
+    ...(req.tools?.length ? { tools: req.tools, tool_choice: "auto" } : {}),
     temperature: 0.2,
-    max_tokens: 4096,
+    max_tokens: req.maxTokens ?? 4096,
   })
   let lastErr: Error | undefined
   for (let attempt = 0; attempt < MAX_ATTEMPTS; attempt++) {

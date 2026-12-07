@@ -47,8 +47,13 @@ a trusted user event. Everything runs inside the extension: no MCP server, no na
 - **[AG-UI protocol](https://docs.ag-ui.com)** — standard agent–user interaction events between the agent and the UI.
 - **Parallel sessions** — several agents at once, each in its own tab and tab group.
 - **Any OpenAI-compatible LLM** — FPT AI Token Factory, FPT Cloud Marketplace, OpenRouter, Ollama, LM Studio, vLLM.
-- **Safe by default** — prompt-injection guards, no typing into password/OTP/card fields, confirmation before
-  payments, messages or deletions.
+- **Safe by default** — prompt-injection guards, no typing into password/OTP/card fields, and the extension itself
+  (not the model) asks before payments, messages, deletions, publishing or account changes.
+- **`/goal` for long jobs** — type `/goal <what must be true when you are done>`: the agent keeps working turn after
+  turn, and after each turn a check decides whether the goal is reached, the agent needs you, or it should go on.
+- **Switches, all on by default** (⚙ Settings): confirm risky actions, mask tokens in URLs sent to the model,
+  Stop button on the page, notifications, keep conversations, JS-dialog handling, hand a step to the user, and
+  blocked / allowed site lists.
 - **Multilingual UI** — English, Vietnamese, Japanese.
 
 ## Screenshots
@@ -123,6 +128,15 @@ screenshots and relies on `read_page` and `get_text`.
 opened. **Stop** (or `Esc`) cancels the running action immediately. At a login, 2FA or captcha, do it yourself, then
 type "continue".
 
+## Long jobs: `/goal`
+
+A normal request ends after the step limit (default 200) or when the agent answers. `/goal <condition>` chains turns
+instead: after each turn a short LLM call (no tools) reads the goal and the recent activity and answers `MET`,
+`BLOCKED` (the agent needs you: login, captcha, a decision) or `CONTINUE` (with what is still missing). On `CONTINUE`
+the agent gets that note and keeps going. It stops on `MET`, `BLOCKED`, when you press Stop (or type `/goal clear`),
+or after **Max turns for /goal** (⚙ Advanced, default 20). Example: `/goal save the PDF of every invoice from 2026 in
+this portal`.
+
 ## Agent tools
 
 | Tool | What it does |
@@ -137,6 +151,8 @@ type "continue".
 | `drag` | Press, move in steps, release |
 | `select_option` | Picks an option in a `<select>` |
 | `navigate` / `tabs` / `wait` | Open a URL, back/forward/reload; list, switch, open and close tabs; wait |
+| `dialog` | Accepts or dismisses a JavaScript dialog (`alert` / `confirm` / `prompt`) that blocks the page |
+| `handoff` | Asks you to do a step yourself (login, OTP, captcha) and waits until you press "Done" |
 | `render_ui` | Shows results as `cards`, `table`, `stats`, `links` or `callout` components, together with the final answer (no extra LLM round trip) |
 
 While the agent works, the page gets an orange glow and an orange cursor moves to each click point. After each action

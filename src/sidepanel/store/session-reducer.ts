@@ -1,8 +1,9 @@
 // Pure reducer: AG-UI events from the agent → the conversation a session shows.
-import { EventType, imageOf, textOf as resultText, type AgentEvent, type ResultMeta, type RunEnd, type StepMeta, type TextMeta, type TokenUsage } from "@/agent/agui"
+import { EventType, GOAL_EVENT, imageOf, textOf as resultText, type AgentEvent, type GoalValue, type ResultMeta, type RunEnd, type StepMeta, type TextMeta, type TokenUsage } from "@/agent/agui"
 import { RENDER_UI } from "@/agent/tool-schemas"
 import { parseUiSpec, type UiSpec } from "@/shared/ui-spec"
 import { t, type Text } from "@/shared/i18n"
+import type { ConfirmRequest } from "@/agent/guard"
 import type { Shot } from "@/browser/screenshot"
 
 export type StepStatus = "running" | "ok" | "fail"
@@ -17,6 +18,11 @@ export type Item =
   | { kind: "activity"; id: string; steps: Step[]; done: boolean }
   | { kind: "ui"; id: string; spec: UiSpec }
 
+/** What the agent is waiting for the user to answer: approve a risky action, or finish a step by hand. */
+export type Pending =
+  | ({ kind: "confirm" } & ConfirmRequest)
+  | { kind: "handoff"; message: string }
+
 export type Phase = "idle" | "thinking" | "acting"
 
 export interface SessionView {
@@ -29,6 +35,10 @@ export interface SessionView {
   maxSteps: number
   usage: { prompt: number; completion: number }
   tab?: { id: number; title: string; url: string }
+  pending?: Pending
+  /** /goal in progress: the goal and which turn the agent is on. */
+  goal?: string
+  turn: number
   /** Tool calls whose arguments are still arriving, by AG-UI toolCallId. */
   calls: Record<string, { name: string; args: string }>
 }
@@ -37,7 +47,7 @@ let uid = 0
 const nextId = () => `i${++uid}`
 
 export function emptySession(n: number, color: string): SessionView {
-  return { n, color, items: [], running: false, phase: "idle", step: 0, maxSteps: 0, usage: { prompt: 0, completion: 0 }, calls: {} }
+  return { n, color, items: [], running: false, phase: "idle", step: 0, maxSteps: 0, turn: 0, usage: { prompt: 0, completion: 0 }, calls: {} }
 }
 
 /** The open activity group of the current turn (created on demand). */
@@ -55,8 +65,21 @@ function closeActivity(items: Item[]): Item[] {
   return [...items.slice(0, -1), { ...last, steps, done: true }]
 }
 
-export function addUserMessage(s: SessionView, text: string): SessionView {
-  return { ...s, items: [...closeActivity(s.items), { kind: "user", id: nextId(), text }], running: true, phase: "thinking", step: 0 }
+export function addUserMessage(s: SessionView, text: string, goal?: string): SessionView {
+  return { ...s, goal, turn: goal ? 1 : 0, items: [...closeActivity(s.items), { kind: "user", id: nextId(), text }], running: true, phase: "thinking", step: 0 }
+}
+
+/** The notice a /goal progress event shows in the conversation. */
+function goalNotice(g: GoalValue): Text {
+  const reason = g.reason ?? ""
+  switch (g.state) {
+    case "started": return () => t("goal.started", { goal: g.goal ?? "" })
+    case "continue": return () => t("goal.continue", { turn: g.turn, reason })
+    case "met": return () => t("goal.met", { reason })
+    case "blocked": return () => t("goal.blocked", { reason })
+    case "limit": return () => t("goal.limit", { n: g.max ?? g.turn })
+    case "judge_failed": return () => t("goal.judgeFailed", { reason })
+  }
 }
 
 /** Arguments of a tool call as the stream delivered them (AG-UI sends them as JSON text). */
@@ -81,7 +104,7 @@ export function reduce(s: SessionView, ev: AgentEvent): SessionView {
       return { ...s, running: true, phase: "thinking", calls: {} }
     case EventType.STEP_STARTED: {
       const m = ev.metadata as StepMeta | undefined
-      return { ...s, running: true, phase: "thinking", step: m?.step ?? s.step + 1, maxSteps: m?.maxSteps ?? s.maxSteps }
+      return { ...s, running: true, phase: "thinking", step: m?.step ?? s.step + 1, maxSteps: m?.maxSteps ?? s.maxSteps, turn: m?.turn ?? s.turn }
     }
     case EventType.STEP_FINISHED: {
       const u = (ev.metadata as { usage?: TokenUsage } | undefined)?.usage
@@ -126,8 +149,13 @@ export function reduce(s: SessionView, ev: AgentEvent): SessionView {
         st.kind === "tool" ? { ...st, status: ok ? "ok" : "fail", text, image: imageOf(ev) } : st,
       )
     }
+    case EventType.CUSTOM: {
+      if (ev.name !== GOAL_EVENT) return s
+      const g = ev.value as GoalValue
+      return { ...s, turn: g.turn, items: [...closeActivity(s.items), { kind: "notice", id: nextId(), text: goalNotice(g) }] }
+    }
     case EventType.RUN_ERROR:
-      return { ...s, items: [...closeActivity(s.items), { kind: "error", id: nextId(), text: ev.message }], running: false, phase: "idle", calls: {} }
+      return { ...s, goal: undefined, turn: 0, pending: undefined, items: [...closeActivity(s.items), { kind: "error", id: nextId(), text: ev.message }], running: false, phase: "idle", calls: {} }
     case EventType.RUN_FINISHED: {
       const end = ev.result as RunEnd | undefined
       const notice: Item[] =
@@ -136,7 +164,7 @@ export function reduce(s: SessionView, ev: AgentEvent): SessionView {
           : end?.reason === "step_limit"
             ? [{ kind: "notice", id: nextId(), text: () => t("notice.limit", { n: end.maxSteps }) }]
             : []
-      return { ...s, items: [...closeActivity(s.items), ...notice], running: false, phase: "idle", calls: {} }
+      return { ...s, goal: undefined, turn: 0, pending: undefined, items: [...closeActivity(s.items), ...notice], running: false, phase: "idle", calls: {} }
     }
     default:
       return s

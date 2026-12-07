@@ -18,6 +18,7 @@
 <iframe id="frm" src="http://localhost:__PORT__/frame.html" style="position:absolute;left:640px;top:60px;width:260px;height:110px;border:1px solid #999"></iframe>
 <canvas id="cv" width="200" height="100"></canvas> <span id="cvOut">canvas chưa click</span>
 <div id="box">Kéo tôi</div><div id="zone">Thả vào đây</div>
+<div id="shop"><button id="pay" onclick="payOut.textContent='đã thanh toán'">Thanh toán</button> <span id="payOut"></span> <button id="alertBtn" onclick="setTimeout(() => { window.__answer = confirm('Chắc chắn?') }, 0)">Hỏi</button></div>
 <div id="far"><button id="farBtn">Nút ở cuối trang</button> <span id="farOut"></span></div>
 <script>
  const log = (window.__log = [])

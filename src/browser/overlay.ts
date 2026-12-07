@@ -2,13 +2,26 @@
 import { inPage } from "@/browser/cdp"
 
 type Point = { x: number; y: number }
+/** Labels of the on-page Stop button (translated by the panel: the page script cannot import them). */
+export interface StopLabels {
+  stop: string
+  confirm: string
+  stopped: string
+}
+
 type OverlayOp =
   | { type: "remove" }
-  | { type: "visible"; visible: boolean; from?: Point }
+  | { type: "visible"; visible: boolean; from?: Point; stop?: StopLabels }
   | { type: "move"; x: number; y: number; from?: Point }
   | { type: "click"; x: number; y: number }
 
 /** Last cursor position per tab (CSS px), shared with the mouse module. */
+/** Set while a run is on and the user wants the button; undefined = no button. */
+let stopLabels: StopLabels | undefined
+export const configureStopButton = (labels: StopLabels | undefined) => {
+  stopLabels = labels
+}
+
 export const cursorPos = new Map<number, Point>()
 
 async function overlay(tabId: number, op: OverlayOp): Promise<void> {
@@ -42,6 +55,9 @@ function overlayInPage(op: OverlayOp): void {
       .ring{position:fixed;width:34px;height:34px;margin:-17px 0 0 -17px;border-radius:50%;border:3px solid #0ea5e9;
         animation:r .5s ease-out forwards}
       @keyframes r{from{transform:scale(.3);opacity:1}to{transform:scale(1.4);opacity:0}}
+      .stop{position:fixed;right:14px;bottom:14px;pointer-events:auto;cursor:pointer;border:0;border-radius:999px;padding:8px 14px;
+        font:600 13px/1 system-ui,sans-serif;color:#fff;background:#d92d20;box-shadow:0 2px 8px rgba(0,0,0,.35)}
+      .stop[data-armed]{background:#912018}
       @media (prefers-reduced-motion:reduce){.glow,.ring{animation:none}.cur{transition:none}}`
     const glow = document.createElement("div")
     glow.className = "glow"
@@ -57,6 +73,32 @@ function overlayInPage(op: OverlayOp): void {
     path.setAttribute("stroke-linejoin", "round")
     svg.append(path)
     root.append(style, glow, svg)
+    if (op.type === "visible" && op.stop) {
+      const labels = op.stop
+      const btn = document.createElement("button")
+      btn.className = "stop"
+      btn.type = "button"
+      btn.textContent = labels.stop
+      let timer: ReturnType<typeof setTimeout> | undefined
+      btn.addEventListener("click", (e) => {
+        e.stopPropagation()
+        if (!btn.dataset.armed) {
+          // First press only arms it, so a stray click on the page cannot stop the agent.
+          btn.dataset.armed = "1"
+          btn.textContent = labels.confirm
+          timer = setTimeout(() => {
+            delete btn.dataset.armed
+            btn.textContent = labels.stop
+          }, 3000)
+          return
+        }
+        clearTimeout(timer)
+        btn.disabled = true
+        btn.textContent = labels.stopped
+        chrome.runtime.sendMessage({ op: "stop-pressed" }).catch(() => {})
+      })
+      root.append(btn)
+    }
     document.documentElement.append(host)
     const from = "from" in op ? op.from : undefined
     if (from) {
@@ -89,6 +131,6 @@ function overlayInPage(op: OverlayOp): void {
 
 export const setOverlayVisible = (tabId: number, visible: boolean) => overlay(tabId, { type: "visible", visible })
 export const removeOverlay = (tabId: number) => overlay(tabId, { type: "remove" })
-export const showOverlay = (tabId: number) => overlay(tabId, { type: "visible", visible: true, from: cursorPos.get(tabId) })
+export const showOverlay = (tabId: number) => overlay(tabId, { type: "visible", visible: true, from: cursorPos.get(tabId), stop: stopLabels })
 export const moveOverlay = (tabId: number, x: number, y: number, from?: Point) => overlay(tabId, { type: "move", x, y, from })
 export const clickOverlay = (tabId: number, x: number, y: number) => overlay(tabId, { type: "click", x, y })

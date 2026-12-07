@@ -19,7 +19,7 @@ policy explains what data the extension handles and where it goes.
 |---|---|---|
 | Settings (provider, endpoint, model, options) | `chrome.storage.local` | Until you change them or remove the extension |
 | API keys you enter | `chrome.storage.local` | Until you change them or remove the extension |
-| Conversation and agent steps | Side panel memory only | Deleted when the side panel is closed |
+| Conversation and agent steps (text only, no screenshots) | `chrome.storage.local`, if "Keep conversations" is on (default) | Until you start a new conversation, turn the setting off (this deletes the saved copy) or remove the extension |
 
 ## Data sent to your chosen AI provider
 
@@ -30,6 +30,8 @@ Only while the agent is working on a task you gave it, the extension sends to th
   screenshots of the visible area (screenshots only if "send screenshots" is enabled and the model accepts images);
 - titles and URLs of tabs in the current window, only when the agent lists tabs;
 - your API key, as the authorization header for that provider.
+
+Tokens, codes and passwords in URLs are replaced by `REDACTED` before they are sent (setting "Mask tokens in URLs", on by default).
 
 Values of password, one-time-code (OTP/2FA) and payment-card fields are masked before page content is sent, and
 the agent is blocked from typing into those fields.
@@ -55,6 +57,7 @@ only for a server on your own computer, `localhost`).
 - `scripting`: read the page's text and interactive elements, and show the agent's cursor on the page.
 - `tabs`, `tabGroups`: know the active tab, open/switch/close tabs for the agent, and group each session's tabs.
 - `sidePanel`: show the chat interface in Chrome's side panel.
+- `notifications` (optional, asked when you save the setting): tell you when a task is done or needs you while you are not looking at the panel.
 - `storage`: save your settings and API keys on your device.
 - Host access to all sites: the agent can work on whichever website you ask it to, and call the AI provider you
   configured.
@@ -86,7 +89,7 @@ thích extension xử lý dữ liệu gì và gửi đi đâu.
 |---|---|---|
 | Cài đặt (provider, endpoint, model, tuỳ chọn) | `chrome.storage.local` | Tới khi bạn đổi hoặc gỡ extension |
 | API key bạn nhập | `chrome.storage.local` | Tới khi bạn đổi hoặc gỡ extension |
-| Cuộc trò chuyện và các bước của agent | Chỉ trong bộ nhớ side panel | Bị xoá khi đóng side panel |
+| Cuộc trò chuyện và các bước của agent (chỉ văn bản, không có ảnh chụp) | `chrome.storage.local`, nếu bật "Lưu hội thoại" (mặc định bật) | Đến khi bạn bắt đầu cuộc trò chuyện mới, tắt cài đặt này (bản đã lưu bị xoá) hoặc gỡ extension |
 
 ## Dữ liệu gửi tới nhà cung cấp AI bạn chọn
 
@@ -122,6 +125,7 @@ server chạy trên chính máy bạn, `localhost`).
 - `scripting`: đọc văn bản và phần tử tương tác của trang, hiển thị con trỏ của agent trên trang.
 - `tabs`, `tabGroups`: biết tab đang mở, mở/chuyển/đóng tab cho agent, gom tab của mỗi phiên vào một nhóm.
 - `sidePanel`: hiển thị giao diện chat trong side panel của Chrome.
+- `notifications` (tuỳ chọn, hỏi khi bạn lưu cài đặt): báo khi tác vụ xong hoặc cần bạn lúc bạn không nhìn panel.
 - `storage`: lưu cài đặt và API key trên máy bạn.
 - Quyền truy cập mọi trang web: agent làm việc trên bất kỳ trang nào bạn yêu cầu, và gọi tới nhà cung cấp AI bạn
   đã cấu hình.

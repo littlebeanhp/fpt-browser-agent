@@ -66,3 +66,33 @@ export function keysWriteText(combos: string[]): boolean {
     return [...main].length === 1 || main === "space"
   })
 }
+
+const SECRET_PARAM = /^(access_?token|id_?token|refresh_?token|token|auth|authorization|code|session|session_?id|sid|key|api_?key|secret|client_?secret|password|passwd|pwd|sig|signature|otp|ticket|jwt|saml\w*|x-amz-\w+)$/i
+const URL_IN_TEXT = /https?:\/\/[^\s"'<>)\]]+/gi
+
+/** One URL with its credentials, secret-looking query parameters and token-bearing fragment masked. */
+export function redactUrl(raw: string): string {
+  let u: URL
+  try {
+    u = new URL(raw)
+  } catch {
+    return raw
+  }
+  let changed = !!(u.username || u.password)
+  u.username = ""
+  u.password = ""
+  for (const k of [...u.searchParams.keys()]) {
+    if (SECRET_PARAM.test(k)) {
+      u.searchParams.set(k, "REDACTED")
+      changed = true
+    }
+  }
+  if (/(^|&)(access_token|id_token|token|code)=/i.test(u.hash.slice(1))) {
+    u.hash = "#REDACTED"
+    changed = true
+  }
+  return changed ? u.toString() : raw
+}
+
+/** Every URL inside a text (page dumps, tab lists) masked: tokens in links never reach the LLM provider. */
+export const redactUrlsIn = (text: string): string => text.replace(URL_IN_TEXT, redactUrl)

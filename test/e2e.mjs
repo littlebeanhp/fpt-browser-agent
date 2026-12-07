@@ -4,6 +4,7 @@ import fs from "node:fs"
 import path from "node:path"
 import { primitiveTests, securityTests } from "./e2e-browser.mjs"
 import { check, extDir, failures, findChrome, launch, openPanel, outDir, root, startServer, wait } from "./e2e-env.mjs"
+import { featureTests } from "./e2e-features.mjs"
 import { settingsTests } from "./e2e-settings.mjs"
 import { llmTest } from "./e2e-llm.mjs"
 
@@ -90,6 +91,7 @@ try {
 
   await primitiveTests(panel, page, tabId)
   await securityTests(panel, page, tabId, pageUrl)
+  await featureTests(panel, page, tabId)
 
   // ------------------------------------------------------------ sessions and tab ownership
   const multi = await panel.evaluate(async (tabId) => {

@@ -133,3 +133,52 @@ export async function focusedFieldKind(tabId: number): Promise<string> {
   if (!children.length) return "a field inside an iframe that could not be checked"
   return children.find((f) => f.kind)?.kind ?? ""
 }
+
+export interface TargetInfo {
+  name: string
+  role: string
+  /** Host of the page the target is on. */
+  host: string
+}
+
+type Where = { ref: number } | { x: number; y: number } | { focused: true }
+
+/**
+ * What an action is about to land on: the name and role of the button/link under a ref, a point, or the focus
+ * (for Enter/Space: the focused button, or the submit button of the focused field's form).
+ */
+export async function describeTarget(tabId: number, where: Where): Promise<TargetInfo> {
+  const res = await inPage(
+    tabId,
+    (w: Where) => {
+      const refs = (globalThis as Refs).__fptAgentRefs
+      let el: Element | null | undefined
+      if ("ref" in w) el = refs?.get(w.ref)
+      else if ("x" in w) el = document.elementFromPoint(w.x, w.y)
+      else {
+        el = document.activeElement
+        while (el?.shadowRoot?.activeElement) el = el.shadowRoot.activeElement
+      }
+      const clean = (s: string | null | undefined) => (s ?? "").replace(/\s+/g, " ").trim().slice(0, 120)
+      const nameOf = (e: Element) =>
+        clean(e.getAttribute("aria-label")) ||
+        clean((e as HTMLElement).innerText || e.textContent) ||
+        clean((e as HTMLInputElement).value) ||
+        clean(e.getAttribute("title")) ||
+        clean(e.querySelector("img")?.getAttribute("alt"))
+      const SELECTOR = "button,a,[role=button],[role=link],[role=menuitem],input[type=submit],input[type=button],summary,label"
+      const host = location.hostname.toLowerCase()
+      if (!el) return { name: "", role: "", host }
+      let hit: Element = el.closest(SELECTOR) ?? el
+      if ("focused" in w && !hit.matches(SELECTOR)) {
+        const submit = (el as HTMLInputElement).form?.querySelector("button:not([type=button]):not([type=reset]),input[type=submit]")
+        if (submit) hit = submit
+      }
+      const tag = hit.tagName
+      const role = hit.getAttribute("role") || (tag === "A" ? "link" : tag === "BUTTON" || tag === "SUMMARY" || /^(submit|button)$/.test((hit as HTMLInputElement).type) ? "button" : "other")
+      return { name: nameOf(hit), role, host }
+    },
+    [where],
+  )
+  return res ?? { name: "", role: "", host: "" }
+}

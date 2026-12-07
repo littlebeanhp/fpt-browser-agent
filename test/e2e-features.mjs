@@ -1,0 +1,63 @@
+// Safety and comfort features, driven through the panel's test hooks: risky-action confirmation, site rules,
+// JS dialogs, hand-off, URL redaction.
+import { check } from "./e2e-env.mjs"
+
+export async function featureTests(panel, page, tabId) {
+  await page.reload()
+  await page.waitForFunction(() => document.readyState === "complete")
+  await new Promise((r) => setTimeout(r, 400))
+  const r = await panel.evaluate(async (tabId) => {
+    const { B, Agent, executeTool } = globalThis.__fpt
+    const refOf = (snap, label) => Number(snap.split("\n").find((l) => l.includes(label))?.match(/^\[(\d+)\]/)?.[1])
+    const agent = new Agent({ getSettings: async () => ({}), onEvent: () => {} })
+    agent.tabs.tabId = tabId
+    const asked = []
+    const mk = (answer, extra = {}) => ({
+      settings: { confirmRisky: true, blockedHosts: [], allowedHosts: [], ...extra },
+      confirm: async (req) => (asked.push(req), answer),
+      handoff: async () => {},
+    })
+    const run = (name, args, ctx) => executeTool(agent.tabs, tabId, name, args, ctx).then((x) => `OK ${x.text}`, (e) => `ERR ${e.message}`)
+    const out = {}
+    let snap = await B.snapshot(tabId)
+    const pay = refOf(snap, '"Thanh toán"')
+    out.declined = await run("click", { ref: pay }, mk(false))
+    out.afterDecline = await page_text("payOut", tabId)
+    out.askedOnce = asked.length === 1 && asked[0].category === "purchase" && asked[0].label === "Thanh toán"
+    snap = await B.snapshot(tabId)
+    out.approved = await run("click", { ref: refOf(snap, '"Thanh toán"') }, mk(true))
+    out.afterApprove = await page_text("payOut", tabId)
+    snap = await B.snapshot(tabId)
+    asked.length = 0
+    out.harmless = await run("click", { ref: refOf(snap, '"Bấm vào tôi"') }, mk(false))
+    out.harmlessAsked = asked.length
+    snap = await B.snapshot(tabId)
+    out.off = await run("click", { ref: refOf(snap, '"Thanh toán"') }, mk(false, { confirmRisky: false }))
+    out.blockedSite = await run("read_page", {}, mk(true, { blockedHosts: ["127.0.0.1"] }))
+    out.blockedNav = await run("navigate", { url: "https://example.org" }, mk(true, { allowedHosts: ["127.0.0.1"] }))
+    // A JS dialog blocks the page until the dialog tool answers it.
+    snap = await B.snapshot(tabId)
+    await run("click", { ref: refOf(snap, '"Hỏi"') }, mk(true))
+    await new Promise((r) => setTimeout(r, 400))
+    out.dialogSeen = B.pendingDialog(tabId)?.message
+    out.dialogAnswer = await run("dialog", { action: "accept" }, mk(true))
+    out.dialogValue = await chrome.scripting.executeScript({ target: { tabId }, func: () => window.__answer, world: "MAIN" }).then((x) => x[0].result)
+    out.handoff = await run("handoff", { message: "đăng nhập" }, mk(true))
+    await B.detachAll()
+    return out
+    async function page_text(id, tabId) {
+      return (await chrome.scripting.executeScript({ target: { tabId }, func: (i) => document.getElementById(i).textContent, args: [id] }))[0].result
+    }
+  }, tabId)
+  check("declined risky click is refused", r.declined.startsWith("ERR") && /declined/.test(r.declined), r.declined)
+  check("declined click did not reach the page", r.afterDecline === "", r.afterDecline)
+  check("user was asked once, with category and button label", r.askedOnce)
+  check("approved risky click goes through", r.approved.startsWith("OK") && r.afterApprove === "đã thanh toán", `${r.approved} / ${r.afterApprove}`)
+  check("harmless click does not ask", r.harmless.startsWith("OK") && r.harmlessAsked === 0, `asked ${r.harmlessAsked}`)
+  check("confirmation off: risky click goes through", r.off.startsWith("OK"), r.off)
+  check("blocked site refused", r.blockedSite.startsWith("ERR") && /blocked/.test(r.blockedSite), r.blockedSite)
+  check("site outside the allow list refused", r.blockedNav.startsWith("ERR") && /allowed/.test(r.blockedNav), r.blockedNav)
+  check("JS dialog is detected", r.dialogSeen === "Chắc chắn?", String(r.dialogSeen))
+  check("dialog tool answers it", r.dialogAnswer.startsWith("OK") && r.dialogValue === true, `${r.dialogAnswer} / ${r.dialogValue}`)
+  check("handoff waits for the user then returns", r.handoff.startsWith("OK"), r.handoff)
+}

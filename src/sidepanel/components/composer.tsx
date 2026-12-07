@@ -13,7 +13,8 @@ import { useI18n } from "@/sidepanel/lib/use-i18n"
 function statusText(s: SessionView, lang: string): string {
   if (s.running) {
     const step = s.step ? ` · ${t("composer.step", { step: s.step, max: s.maxSteps })}` : ""
-    return `${t(s.phase === "acting" ? "composer.acting" : "composer.thinking")}${step}`
+    const goal = s.goal ? `${t("composer.goalActive", { turn: s.turn })} · ` : ""
+    return `${goal}${t(s.phase === "acting" ? "composer.acting" : "composer.thinking")}${step}`
   }
   if (s.usage.prompt) return t("composer.tokens", { in: s.usage.prompt.toLocaleString(lang), out: s.usage.completion.toLocaleString(lang) })
   return ""
@@ -81,7 +82,7 @@ export function Composer({ session, disabled }: { session: SessionView; disabled
           </Tip>
         </PromptInputFooter>
       </PromptInput>
-      <p className="mt-1.5 text-center text-[11px] text-muted-foreground">{t("composer.disclaimer")}</p>
+      <p className="mt-1.5 text-center text-[11px] text-muted-foreground">{t("composer.disclaimer")} {t("composer.goalHint")}</p>
     </footer>
   )
 }

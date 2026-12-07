@@ -1,6 +1,7 @@
 // Executes one tool call on a session's tab.
 import * as B from "@/browser"
 import { checkTypedText, keysWriteText, safeUrl } from "@/agent/security"
+import { guardAction, guardSite, type ToolContext } from "@/agent/guard"
 import type { SessionTabs } from "@/agent/session-tabs"
 
 export interface ToolResult {
@@ -11,6 +12,16 @@ export interface ToolResult {
 }
 
 type Args = Record<string, unknown>
+
+/** The URL a navigate/new-tab call would open, when it is a plain web URL (other cases fail in safeUrl). */
+const urlTarget = (raw: unknown): string | undefined => {
+  if (/^\s*(back|forward|reload)\s*$/.test(String(raw))) return undefined
+  try {
+    return safeUrl(raw)
+  } catch {
+    return undefined
+  }
+}
 
 const has = (v: unknown) => v !== undefined && v !== null
 
@@ -33,7 +44,8 @@ async function refuseSecretField(tabId: number): Promise<void> {
   if (field) throw new Error(`The focused field is ${field}. The agent must not type into it: ask the user to fill it in themselves and then say "continue".`)
 }
 
-export async function executeTool(tabs: SessionTabs, tabId: number, name: string, a: Args): Promise<ToolResult> {
+export async function executeTool(tabs: SessionTabs, tabId: number, name: string, a: Args, ctx?: ToolContext): Promise<ToolResult> {
+  if (name !== "handoff" && name !== "tabs") await guardSite(ctx, tabId, name === "navigate" ? urlTarget(a.url) : undefined)
   switch (name) {
     case "read_page":
       return { text: await B.snapshot(tabId), untrusted: true }
@@ -45,6 +57,7 @@ export async function executeTool(tabs: SessionTabs, tabId: number, name: string
     }
     case "click": {
       const p = await pointOf(tabId, a)
+      await guardAction(ctx, tabId, "click", has(a.ref) ? { ref: Number(a.ref) } : { x: p.x, y: p.y })
       const button = a.button === "right" || a.button === "middle" ? a.button : "left"
       await B.click(tabId, p.x, p.y, { button, clickCount: a.double ? 2 : 1 })
       return { text: `Clicked ${has(a.ref) ? `ref [${a.ref}]` : `(${a.x}, ${a.y})`}.` }
@@ -68,7 +81,10 @@ export async function executeTool(tabs: SessionTabs, tabId: number, name: string
         await B.pressKey(tabId, "Backspace")
       }
       await B.typeText(tabId, text)
-      if (a.submit) await B.pressKey(tabId, "Enter")
+      if (a.submit) {
+        await guardAction(ctx, tabId, "type", { focused: true })
+        await B.pressKey(tabId, "Enter")
+      }
       return { text: `Typed "${text.slice(0, 80)}"${a.submit ? " and pressed Enter" : ""}.` }
     }
     case "key": {
@@ -76,6 +92,7 @@ export async function executeTool(tabs: SessionTabs, tabId: number, name: string
       if (!combos.length) throw new Error("keys is required.")
       // Typing a password one key at a time (or pasting it) is still typing a password.
       if (keysWriteText(combos)) await refuseSecretField(tabId)
+      if (combos.some((c) => /^(enter|return|space)$/i.test(c.split("+").pop() ?? ""))) await guardAction(ctx, tabId, "key", { focused: true })
       for (const combo of combos) await B.pressKey(tabId, combo)
       return { text: `Pressed ${combos.join(" ")}.` }
     }
@@ -109,7 +126,20 @@ export async function executeTool(tabs: SessionTabs, tabId: number, name: string
       return { text: `Opened: "${tab.title}" ${tab.url}`, untrusted: true }
     }
     case "tabs":
+      if (a.action === "new") await guardSite(ctx, -1, urlTarget(a.url))
       return tabsTool(tabs, a)
+    case "dialog": {
+      const open = B.pendingDialog(tabId)
+      await B.handleDialog(tabId, a.action === "accept", typeof a.text === "string" ? a.text : undefined)
+      return { text: `${a.action === "accept" ? "Accepted" : "Dismissed"} the ${open?.type ?? ""} dialog.`.replace("  ", " ") }
+    }
+    case "handoff": {
+      const message = String(a.message ?? "").trim()
+      if (!message) throw new Error("message is required.")
+      if (!ctx) throw new Error("handoff is not available.")
+      await ctx.handoff(message)
+      return { text: "The user says they are done. Call read_page to see the current state." }
+    }
     case "wait": {
       const s = Math.min(10, Math.max(0, Number(a.seconds ?? 1) || 0))
       await B.pause(tabId, s * 1000)

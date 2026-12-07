@@ -5,6 +5,8 @@
 export interface PromptOptions {
   vision: boolean
   autoScreenshot: boolean
+  confirmRisky?: boolean
+  handoffTool?: boolean
 }
 
 function observation({ vision, autoScreenshot }: PromptOptions): string {
@@ -18,6 +20,13 @@ function observation({ vision, autoScreenshot }: PromptOptions): string {
     "- Screenshots show layout and visual state; exact refs and names come from read_page.",
     "- For elements without a ref (canvas, maps, iframes, drag targets on a drawing surface) use x,y pixel coordinates of the MOST RECENT screenshot (origin top-left). If the page scrolled or changed since that screenshot, take a new one first.",
   ].join("\n")
+}
+
+function extra({ confirmRisky, handoffTool }: PromptOptions): string {
+  const lines: string[] = []
+  if (confirmRisky !== false) lines.push("- Buttons that send, pay, delete, publish or change an account make the extension ask the user itself. If the user declines you get an error: do not retry or look for another way, report it.")
+  if (handoffTool !== false) lines.push("- For steps only the user can do (login, password, OTP, captcha) call handoff with clear instructions instead of just replying.")
+  return lines.length ? `\n${lines.join("\n")}` : ""
 }
 
 export function systemPrompt(opts: PromptOptions, now = new Date()): string {
@@ -55,7 +64,7 @@ ${observation(opts)}
 - Don't work around tool limits: no JavaScript (javascript: URLs, console), no view-source:, file: or chrome:// pages. If a tool says an action is blocked, don't try a detour; do it the normal way or tell the user.
 - Never copy the user's personal data (email, phone number, address, message contents, cookies, tokens) into another page or field unless the user explicitly asks.
 - Before any hard-to-undo or consequential action (paying, purchasing, sending a message/email, posting, deleting data, changing a password, accepting terms): STOP and ask the user to confirm, unless they explicitly requested that exact action.
-- Never type passwords, OTP codes or card details yourself. At a login/2FA/captcha that needs a human: stop, ask the user to do it themselves and then tell you to continue.`
+- Never type passwords, OTP codes or card details yourself. At a login/2FA/captcha that needs a human: stop, ask the user to do it themselves and then tell you to continue.${extra(opts)}`
 }
 
 /** Appended to the user's request: the step budget, outside the untrusted page context. */
@@ -64,3 +73,11 @@ export const stepBudget = (maxSteps: number) => `[System] Step limit for this re
 /** Sent (not stored) with the request of the last allowed step, so the user gets a summary instead of a cut-off. */
 export const LAST_STEP_NOTICE =
   "[System] This is the last step for this request. Do NOT call any more tools: answer the user now — what was done, what is left, and that they can tell you to continue."
+
+/** Added to the first request of a /goal: the agent works until done instead of stopping to report progress. */
+export const goalNotice = (goal: string) =>
+  `[System] GOAL MODE. Goal: ${goal}\nKeep working until the goal is fully achieved. Reply without tool calls only when it is done (give the evidence) or when you cannot go on without the user. The conversation continues automatically across turns.`
+
+/** Sent when the goal check says it is not met yet. */
+export const goalContinue = (goal: string, reason: string, maxSteps: number) =>
+  `[System] The goal is not met yet. Missing: ${reason}\nGoal: ${goal}\nContinue working toward it. Step limit for this turn: ${maxSteps}.`

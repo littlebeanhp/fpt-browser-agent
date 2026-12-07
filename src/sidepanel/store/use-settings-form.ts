@@ -2,9 +2,49 @@
 // Model and Save stay locked until exactly what is in the form has passed the connection check.
 import { useCallback, useEffect, useRef, useState } from "react"
 import { PROVIDERS, providerById, toChatUrl, type ProviderId } from "@/shared/providers"
-import { clampSteps, DEFAULT_MAX_STEPS, getRawSettings, saveSettings, type Settings } from "@/shared/settings"
+import { clampGoalTurns, clampSteps, DEFAULT_GOAL_TURNS, DEFAULT_MAX_STEPS, getRawSettings, parseHosts, saveSettings, type Settings } from "@/shared/settings"
 import { t, textOf, type Text } from "@/shared/i18n"
+import { forgetChats } from "@/sidepanel/lib/chat-storage"
+import { requestNotifyPermission } from "@/sidepanel/lib/notify"
 import { checkConnection, pickModel, type ModelInfo } from "@/sidepanel/lib/connection-check"
+
+/** The ⚙ options as the form edits them (host lists as text, one per line). */
+export interface Options {
+  vision: boolean
+  autoScreenshot: boolean
+  maxSteps: string
+  goalMaxTurns: string
+  confirmRisky: boolean
+  redactUrls: boolean
+  stopButton: boolean
+  notify: boolean
+  saveChats: boolean
+  dialogTool: boolean
+  handoffTool: boolean
+  blockedHosts: string
+  allowedHosts: string
+}
+
+const DEFAULT_OPTIONS: Options = {
+  vision: true, autoScreenshot: true, maxSteps: String(DEFAULT_MAX_STEPS), goalMaxTurns: String(DEFAULT_GOAL_TURNS), confirmRisky: true, redactUrls: true, stopButton: true,
+  notify: true, saveChats: true, dialogTool: true, handoffTool: true, blockedHosts: "", allowedHosts: "",
+}
+
+const optionsOf = (s: Settings): Options => ({
+  vision: s.vision,
+  autoScreenshot: s.autoScreenshot,
+  maxSteps: String(s.maxSteps),
+  goalMaxTurns: String(s.goalMaxTurns),
+  confirmRisky: s.confirmRisky,
+  redactUrls: s.redactUrls,
+  stopButton: s.stopButton,
+  notify: s.notify,
+  saveChats: s.saveChats,
+  dialogTool: s.dialogTool,
+  handoffTool: s.handoffTool,
+  blockedHosts: s.blockedHosts.join("\n"),
+  allowedHosts: s.allowedHosts.join("\n"),
+})
 
 export type ConnState = { kind: "idle" | "checking" | "good" | "bad"; text: Text }
 
@@ -26,7 +66,7 @@ export function useSettingsForm(onSaved: () => void) {
   const [model, setModel] = useState("")
   const [conn, setConn] = useState<ConnState>({ kind: "idle", text: "" })
   const [verified, setVerified] = useState<string>()
-  const [options, setOptions] = useState({ vision: true, autoScreenshot: true, maxSteps: String(DEFAULT_MAX_STEPS) })
+  const [options, setOptions] = useState<Options>(DEFAULT_OPTIONS)
   const [status, setStatus] = useState<Text>("")
   const latest = useRef(form)
   latest.current = form
@@ -65,7 +105,7 @@ export function useSettingsForm(onSaved: () => void) {
     latest.current = f
     setModels([])
     setModel(s.model)
-    setOptions({ vision: s.vision, autoScreenshot: s.autoScreenshot, maxSteps: String(s.maxSteps) })
+    setOptions(optionsOf(s))
     setStatus("")
     const ready = s.provider === "custom" ? !!s.customEndpoint : !!s.apiKey
     if (ready) await test(f, s.model)
@@ -111,8 +151,21 @@ export function useSettingsForm(onSaved: () => void) {
       vision: options.vision,
       autoScreenshot: options.autoScreenshot,
       maxSteps,
+      goalMaxTurns: clampGoalTurns(options.goalMaxTurns),
+      confirmRisky: options.confirmRisky,
+      redactUrls: options.redactUrls,
+      stopButton: options.stopButton,
+      notify: options.notify,
+      saveChats: options.saveChats,
+      dialogTool: options.dialogTool,
+      handoffTool: options.handoffTool,
+      blockedHosts: parseHosts(options.blockedHosts),
+      allowedHosts: parseHosts(options.allowedHosts),
     })
-    setOptions((o) => ({ ...o, maxSteps: String(maxSteps) }))
+    // Save is a user gesture: the only place Chrome lets the extension ask for the notification permission.
+    if (options.notify) await requestNotifyPermission()
+    if (!options.saveChats) await forgetChats()
+    setOptions((o) => ({ ...o, maxSteps: String(maxSteps), goalMaxTurns: String(clampGoalTurns(o.goalMaxTurns)), blockedHosts: parseHosts(o.blockedHosts).join("\n"), allowedHosts: parseHosts(o.allowedHosts).join("\n") }))
     setSaved(await getRawSettings())
     setStatus(() => () => t("form.saved"))
     onSaved()

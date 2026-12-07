@@ -4,6 +4,8 @@ import { PROVIDERS, providerById, toChatUrl, type ProviderId } from "@/shared/pr
 export const DEFAULT_MAX_STEPS = 200
 export const MIN_STEPS = 5
 export const MAX_STEPS = 200
+export const DEFAULT_GOAL_TURNS = 20
+export const MAX_GOAL_TURNS = 100
 
 /** What is written to storage. */
 export interface StoredSettings {
@@ -17,6 +19,19 @@ export interface StoredSettings {
   vision: boolean
   autoScreenshot: boolean
   maxSteps: number
+  /** /goal: how many maxSteps-long turns the agent may chain before it gives up. */
+  goalMaxTurns: number
+  /** Safety and comfort features: all on by default, each can be turned off in ⚙. */
+  confirmRisky: boolean
+  redactUrls: boolean
+  stopButton: boolean
+  notify: boolean
+  saveChats: boolean
+  dialogTool: boolean
+  handoffTool: boolean
+  /** Host names (a host also covers its subdomains). Blocked: never used. Allowed, if not empty: the only ones. */
+  blockedHosts: string[]
+  allowedHosts: string[]
 }
 
 /** Stored settings resolved for use: the active endpoint and key filled in. */
@@ -34,6 +49,16 @@ const FALLBACK: StoredSettings = {
   vision: true,
   autoScreenshot: true,
   maxSteps: DEFAULT_MAX_STEPS,
+  goalMaxTurns: DEFAULT_GOAL_TURNS,
+  confirmRisky: true,
+  redactUrls: true,
+  stopButton: true,
+  notify: true,
+  saveChats: true,
+  dialogTool: true,
+  handoffTool: true,
+  blockedHosts: [],
+  allowedHosts: [],
 }
 
 // Optional public/config.js may change defaults, but never the API key.
@@ -51,6 +76,18 @@ function loadDefaults(): Promise<StoredSettings> {
 export function clampSteps(raw: unknown): number {
   const n = Math.round(Number(raw))
   return Number.isFinite(n) && n > 0 ? Math.max(MIN_STEPS, Math.min(MAX_STEPS, n)) : DEFAULT_MAX_STEPS
+}
+
+export function clampGoalTurns(raw: unknown): number {
+  const n = Math.round(Number(raw))
+  return Number.isFinite(n) && n > 0 ? Math.min(MAX_GOAL_TURNS, n) : DEFAULT_GOAL_TURNS
+}
+
+/** Host list from storage or from the ⚙ textarea (one per line, commas also split): lower-case bare host names. */
+export function parseHosts(raw: unknown): string[] {
+  const parts = Array.isArray(raw) ? raw : String(raw ?? "").split(/[\s,;]+/)
+  const hosts = parts.map((h) => String(h).trim().toLowerCase().replace(/^\w+:\/\//, "").replace(/[/:?#].*$/, "").replace(/^\*?\./, "")).filter(Boolean)
+  return [...new Set(hosts)]
 }
 
 /** Stored + defaults; migrates the pre-provider format (keys by endpoint URL, a single apiKey). */
@@ -73,6 +110,16 @@ export function resolveSettings(stored: Record<string, unknown> | undefined, def
     vision: s.vision !== false,
     autoScreenshot: s.autoScreenshot !== false,
     maxSteps: clampSteps(s.maxSteps),
+    goalMaxTurns: clampGoalTurns(s.goalMaxTurns),
+    confirmRisky: s.confirmRisky !== false,
+    redactUrls: s.redactUrls !== false,
+    stopButton: s.stopButton !== false,
+    notify: s.notify !== false,
+    saveChats: s.saveChats !== false,
+    dialogTool: s.dialogTool !== false,
+    handoffTool: s.handoffTool !== false,
+    blockedHosts: parseHosts(s.blockedHosts),
+    allowedHosts: parseHosts(s.allowedHosts),
     endpoint: p.id === "custom" ? toChatUrl(s.customEndpoint) : p.url,
     apiKey: keys[p.id] ?? "",
   }
