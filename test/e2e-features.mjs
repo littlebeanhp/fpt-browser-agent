@@ -43,6 +43,23 @@ export async function featureTests(panel, page, tabId) {
     out.dialogAnswer = await run("dialog", { action: "accept" }, mk(true))
     out.dialogValue = await chrome.scripting.executeScript({ target: { tabId }, func: () => window.__answer, world: "MAIN" }).then((x) => x[0].result)
     out.handoff = await run("handoff", { message: "đăng nhập" }, mk(true))
+    // Text typed into a field is not a button label: "send" in a search box + Enter must not ask.
+    snap = await B.snapshot(tabId)
+    asked.length = 0
+    await run("type", { ref: refOf(snap, '"Họ tên'), text: "send", submit: true }, mk(false))
+    out.typedSendAsked = asked.length
+    // The Stop button on the page: first press arms it, second presses stop.
+    B.configureStopButton({ stop: "Stop", confirm: "Again", stopped: "Stopped" })
+    await B.showOverlay(tabId)
+    out.stopBtn = await chrome.scripting.executeScript({ target: { tabId }, func: () => {
+      const b = document.getElementById("__fpt_agent_overlay")?.shadowRoot?.querySelector(".stop")
+      if (!b) return "missing"
+      b.click()
+      const armed = b.textContent
+      b.click()
+      return `${armed}|${b.textContent}`
+    } }).then((x) => x[0].result)
+    B.configureStopButton(undefined)
     await B.detachAll()
     return out
     async function page_text(id, tabId) {
@@ -59,5 +76,7 @@ export async function featureTests(panel, page, tabId) {
   check("site outside the allow list refused", r.blockedNav.startsWith("ERR") && /allowed/.test(r.blockedNav), r.blockedNav)
   check("JS dialog is detected", r.dialogSeen === "Chắc chắn?", String(r.dialogSeen))
   check("dialog tool answers it", r.dialogAnswer.startsWith("OK") && r.dialogValue === true, `${r.dialogAnswer} / ${r.dialogValue}`)
+  check("text typed into a field is not taken for a button label", r.typedSendAsked === 0, `asked ${r.typedSendAsked}`)
+  check("on-page Stop button arms then stops", r.stopBtn === "Again|Stopped", String(r.stopBtn))
   check("handoff waits for the user then returns", r.handoff.startsWith("OK"), r.handoff)
 }

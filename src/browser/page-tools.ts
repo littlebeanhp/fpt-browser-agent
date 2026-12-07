@@ -160,19 +160,23 @@ export async function describeTarget(tabId: number, where: Where): Promise<Targe
         while (el?.shadowRoot?.activeElement) el = el.shadowRoot.activeElement
       }
       const clean = (s: string | null | undefined) => (s ?? "").replace(/\s+/g, " ").trim().slice(0, 120)
+      const isButtonInput = (e: Element) => e.tagName === "INPUT" && /^(submit|button|reset|image)$/.test((e as HTMLInputElement).type)
+      // A text field's value is what the user typed, not a label: only buttons are named by their value.
       const nameOf = (e: Element) =>
         clean(e.getAttribute("aria-label")) ||
-        clean((e as HTMLElement).innerText || e.textContent) ||
-        clean((e as HTMLInputElement).value) ||
+        clean(e.tagName === "INPUT" || e.tagName === "TEXTAREA" ? "" : (e as HTMLElement).innerText || e.textContent) ||
+        clean(isButtonInput(e) ? (e as HTMLInputElement).value : "") ||
         clean(e.getAttribute("title")) ||
+        clean(e.getAttribute("placeholder")) ||
         clean(e.querySelector("img")?.getAttribute("alt"))
       const SELECTOR = "button,a,[role=button],[role=link],[role=menuitem],input[type=submit],input[type=button],summary,label"
       const host = location.hostname.toLowerCase()
       if (!el) return { name: "", role: "", host }
       let hit: Element = el.closest(SELECTOR) ?? el
-      if ("focused" in w && !hit.matches(SELECTOR)) {
+      if ("focused" in w && /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName) && !isButtonInput(el)) {
+        // Enter in a field submits its form: what matters is the form's submit button.
         const submit = (el as HTMLInputElement).form?.querySelector("button:not([type=button]):not([type=reset]),input[type=submit]")
-        if (submit) hit = submit
+        hit = submit ?? el
       }
       const tag = hit.tagName
       const role = hit.getAttribute("role") || (tag === "A" ? "link" : tag === "BUTTON" || tag === "SUMMARY" || /^(submit|button)$/.test((hit as HTMLInputElement).type) ? "button" : "other")

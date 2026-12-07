@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest"
 import { parseGoalCommand, parseVerdict, transcript } from "@/agent/goal"
 import { addUserMessage, emptySession, reduce } from "@/sidepanel/store/session-reducer"
+import type { Entry } from "@/agent/history"
+import { slimEntries, slimItems } from "@/sidepanel/lib/chat-storage"
 import { EventType, GOAL_EVENT } from "@/agent/agui"
 
 describe("/goal command", () => {
@@ -34,5 +36,25 @@ describe("goal in the session view", () => {
     expect(s.items.at(-1)?.kind).toBe("notice")
     s = reduce(s, { type: EventType.RUN_FINISHED, threadId: "t", runId: "r" })
     expect(s.goal).toBeUndefined()
+  })
+})
+
+describe("saved conversations", () => {
+  it("freeze notices to text and drop screenshots and unfinished steps", () => {
+    const items = slimItems([
+      { kind: "notice", id: "n", text: () => "Goal achieved" },
+      { kind: "activity", id: "a", done: false, steps: [{ kind: "tool", id: "t", name: "click", args: {}, status: "running", image: { dataUrl: "data:x", width: 1, height: 1 } }] },
+    ])
+    expect(JSON.parse(JSON.stringify(items))[0].text).toBe("Goal achieved")
+    const act = items[1]
+    expect(act.kind === "activity" && act.done && act.steps[0].kind === "tool" && act.steps[0].image === undefined && act.steps[0].status === "fail").toBe(true)
+  })
+  it("cuts history at a user turn so no tool result loses its call", () => {
+    const entries: Entry[] = Array.from({ length: 200 }, (_, i) =>
+      i % 3 === 0 ? ({ kind: "user", content: "u" } as Entry) : i % 3 === 1 ? ({ kind: "assistant", content: "", toolCalls: [{ id: `c${i}`, type: "function", function: { name: "click", arguments: "{}" } }] } as Entry) : ({ kind: "tool", callId: `c${i - 1}`, text: "ok", untrusted: false, error: false } as Entry),
+    )
+    const out = slimEntries(entries)
+    expect(out.length).toBeLessThanOrEqual(120)
+    expect(out[0].kind).toBe("user")
   })
 })

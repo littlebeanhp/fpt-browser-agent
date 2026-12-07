@@ -37,7 +37,7 @@ export function SettingsView({ onClose, canClose }: { onClose: () => void; canCl
         </div>
       </div>
       {!canClose && <p className="px-3 pt-2 text-xs text-foreground-2">{t("settings.intro")}</p>}
-      <div className="flex flex-1 flex-col gap-3 overflow-y-auto p-3">
+      <div className="flex flex-1 flex-col gap-3 overflow-y-auto p-3 [&>*]:shrink-0">
         <ConnectionSection f={f} />
         <ModelSection f={f} />
         <FeaturesSection f={f} />

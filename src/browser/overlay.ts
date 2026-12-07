@@ -73,32 +73,6 @@ function overlayInPage(op: OverlayOp): void {
     path.setAttribute("stroke-linejoin", "round")
     svg.append(path)
     root.append(style, glow, svg)
-    if (op.type === "visible" && op.stop) {
-      const labels = op.stop
-      const btn = document.createElement("button")
-      btn.className = "stop"
-      btn.type = "button"
-      btn.textContent = labels.stop
-      let timer: ReturnType<typeof setTimeout> | undefined
-      btn.addEventListener("click", (e) => {
-        e.stopPropagation()
-        if (!btn.dataset.armed) {
-          // First press only arms it, so a stray click on the page cannot stop the agent.
-          btn.dataset.armed = "1"
-          btn.textContent = labels.confirm
-          timer = setTimeout(() => {
-            delete btn.dataset.armed
-            btn.textContent = labels.stop
-          }, 3000)
-          return
-        }
-        clearTimeout(timer)
-        btn.disabled = true
-        btn.textContent = labels.stopped
-        chrome.runtime.sendMessage({ op: "stop-pressed" }).catch(() => {})
-      })
-      root.append(btn)
-    }
     document.documentElement.append(host)
     const from = "from" in op ? op.from : undefined
     if (from) {
@@ -110,6 +84,32 @@ function overlayInPage(op: OverlayOp): void {
     }
   }
   const root = host.shadowRoot!
+  if (op.type === "visible" && op.stop && !root.querySelector(".stop")) {
+    const labels = op.stop
+    const btn = document.createElement("button")
+    btn.className = "stop"
+    btn.type = "button"
+    btn.textContent = labels.stop
+    let timer: ReturnType<typeof setTimeout> | undefined
+    btn.addEventListener("click", (e) => {
+      e.stopPropagation()
+      if (!btn.dataset.armed) {
+        // First press only arms it, so a stray click on the page cannot stop the agent.
+        btn.dataset.armed = "1"
+        btn.textContent = labels.confirm
+        timer = setTimeout(() => {
+          delete btn.dataset.armed
+          btn.textContent = labels.stop
+        }, 3000)
+        return
+      }
+      clearTimeout(timer)
+      btn.disabled = true
+      btn.textContent = labels.stopped
+      chrome.runtime.sendMessage({ op: "stop-pressed" }).catch(() => {})
+    })
+    root.append(btn)
+  }
   if (op.type === "visible") {
     host.style.display = op.visible ? "" : "none"
     return

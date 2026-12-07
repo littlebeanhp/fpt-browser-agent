@@ -1,5 +1,6 @@
 // Conversations kept in chrome.storage.local (if "save chats" is on), so closing the panel does not lose them.
 import type { Entry } from "@/agent/history"
+import { textOf } from "@/shared/i18n"
 import type { Item, SessionView } from "@/sidepanel/store/session-reducer"
 
 const KEY = "chats"
@@ -17,11 +18,13 @@ export interface SavedSession {
 const cut = (s: string) => (s.length > MAX_TEXT ? `${s.slice(0, MAX_TEXT)}…` : s)
 
 /** Items without screenshots (large) or live-only state, newest MAX_ITEMS. */
-function slimItems(items: Item[]): Item[] {
+export function slimItems(items: Item[]): Item[] {
   return items.slice(-MAX_ITEMS).map((it): Item => {
     if (it.kind === "activity") {
       return { ...it, done: true, steps: it.steps.map((st) => (st.kind === "tool" ? { ...st, image: undefined, text: st.text && cut(st.text), status: st.status === "running" ? "fail" : st.status } : st)) }
     }
+    // A notice may be a function (translated on every render): storage keeps only data, so freeze it to text.
+    if (it.kind === "notice") return { ...it, text: textOf(it.text) }
     return it.kind === "user" || it.kind === "assistant" || it.kind === "error" ? { ...it, text: cut(it.text) } : it
   })
 }
