@@ -3,6 +3,8 @@ import { useSyncExternalStore } from "react"
 import { Agent } from "@/agent/agent"
 import type { GroupColor } from "@/agent/session-tabs"
 import { getSettings } from "@/shared/settings"
+import { withPermission, type PermissionLevel } from "@/shared/permission"
+import { MAX_ATTACH_BYTES, MAX_ATTACHMENTS, type Attachment } from "@/agent/attachments"
 import { t } from "@/shared/i18n"
 import { addUserMessage, emptySession, reduce, type Pending, type SessionView } from "@/sidepanel/store/session-reducer"
 import { EventType, type AgentEvent } from "@/agent/agui"
@@ -24,6 +26,15 @@ interface State {
 function notifyEnd(ev: AgentEvent) {
   if (ev.type === EventType.RUN_ERROR) void notifyIfAway(t("notify.error"), ev.message)
   else if (ev.type === EventType.RUN_FINISHED && (ev.result as { reason?: string } | undefined)?.reason !== "stopped") void notifyIfAway(t("notify.done"), t("notify.doneBody"))
+}
+
+function readDataUrl(file: File): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const r = new FileReader()
+    r.onload = () => resolve(String(r.result))
+    r.onerror = () => reject(r.error)
+    r.readAsDataURL(file)
+  })
 }
 
 class SessionStore {
@@ -94,7 +105,8 @@ class SessionStore {
     this.seq = Math.max(this.seq, n)
     const color = (saved?.color as GroupColor | undefined) ?? COLORS[(n - 1) % COLORS.length]
     const agent = new Agent({
-      getSettings,
+      // The level picked in this session's composer overrides the ⚙ default.
+      getSettings: async () => withPermission(await getSettings(), this.state.sessions.find((s) => s.n === n)?.permission),
       label: String(n),
       color,
       onEvent: (ev) => {
@@ -151,8 +163,32 @@ class SessionStore {
     }
     const goal = cmd.kind === "set" ? cmd.goal : undefined
     const task = goal ?? text
-    this.update(n, (s) => addUserMessage(s, text, goal))
-    void agent.run(task, goal)
+    const files = this.state.sessions.find((s) => s.n === n)?.attachments ?? []
+    const shown = files.length ? `${text}\n\n📎 ${files.map((f) => f.name).join(", ")}` : text
+    this.update(n, (s) => ({ ...addUserMessage(s, shown, goal), attachments: [] }))
+    void agent.run(task, goal, files)
+  }
+
+  setPermission(n: number, permission: PermissionLevel | undefined) {
+    this.update(n, (s) => ({ ...s, permission }))
+  }
+
+  /** Adds files for the next request. Returns an error message when some were refused. */
+  async attach(n: number, list: FileList | File[]): Promise<string | undefined> {
+    const current = this.state.sessions.find((s) => s.n === n)?.attachments ?? []
+    const added: Attachment[] = []
+    let refused = ""
+    for (const file of [...list]) {
+      if (current.length + added.length >= MAX_ATTACHMENTS) refused = t("attach.tooMany", { n: MAX_ATTACHMENTS })
+      else if (file.size > MAX_ATTACH_BYTES) refused = t("attach.tooBig", { name: file.name, mb: MAX_ATTACH_BYTES / 1_000_000 })
+      else added.push({ name: file.name, type: file.type || "application/octet-stream", size: file.size, dataUrl: await readDataUrl(file) })
+    }
+    if (added.length) this.update(n, (s) => ({ ...s, attachments: [...s.attachments, ...added] }))
+    return refused || undefined
+  }
+
+  detachFile(n: number, name: string) {
+    this.update(n, (s) => ({ ...s, attachments: s.attachments.filter((f) => f.name !== name) }))
   }
 
   stop(n: number) {

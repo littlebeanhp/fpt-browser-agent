@@ -57,6 +57,10 @@ export function describe(name: string, a: Record<string, unknown>): ReactNode {
     case "dialog": return t(a.action === "accept" ? "tool.dialogAccept" : "tool.dialogDismiss")
     case "handoff": return t("tool.handoff")
     case "wait": return t("tool.wait", { s: str(a.seconds, 4) })
+    case "upload_file": return tn("tool.upload_file", { name: <B>{str(Array.isArray(a.files) ? a.files.join(", ") : a.files, 80)}</B> })
+    case "downloads": return t("tool.downloads")
+    case "viewport": return tn("tool.viewport", { size: <B>{a.preset ? str(a.preset) : `${str(a.width)}×${str(a.height)}`}</B> })
+    case "network": return tn("tool.network", { action: <B>{str(a.action)}{a.url_pattern ? ` ${str(a.url_pattern, 60)}` : ""}{a.preset ? ` ${str(a.preset)}` : ""}</B> })
     default: return str(name)
   }
 }

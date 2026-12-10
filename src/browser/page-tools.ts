@@ -5,50 +5,42 @@ import { snapshotInPage } from "@/browser/snapshot-in-page"
 
 type Refs = { __fptAgentRefs?: Map<number, Element> }
 
-export async function snapshot(tabId: number, maxItems = 250): Promise<string> {
+export const SNAPSHOT_PAGE = 250
+
+/** Interactive elements, SNAPSHOT_PAGE per page (page 1: those in view first); filter = text to search for. */
+export async function snapshot(tabId: number, opts: { page?: number; filter?: string; maxItems?: number } = {}): Promise<string> {
   try {
-    return (await inPage(tabId, snapshotInPage, [maxItems])) ?? "Could not read the page."
+    return (await inPage(tabId, snapshotInPage, [opts.maxItems ?? SNAPSHOT_PAGE, opts.page ?? 1, opts.filter ?? ""])) ?? "Could not read the page."
   } catch (e) {
     checkAborted(tabId)
     return `Could not read the page: ${(e as Error)?.message ?? e}`
   }
 }
 
-export async function pageText(tabId: number, maxChars = 12000): Promise<string> {
+/** Visible text of the page from character `from`, up to maxChars; says where the next part starts. */
+export async function pageText(tabId: number, from = 0, maxChars = 12000): Promise<string> {
   try {
     const text = await inPage(
       tabId,
-      (max: number) => {
-        const t = (document.body?.innerText ?? "").replace(/\n{3,}/g, "\n\n").trim()
-        return `URL: ${location.href}\nTitle: ${document.title}\n\n${t.slice(0, max)}${t.length > max ? "\n…(truncated)" : ""}`
+      (start: number, max: number) => {
+        const t = (document.body?.innerText ?? "").replace(/[ \t]+\n/g, "\n").replace(/\n{3,}/g, "\n\n").trim()
+        const a = Math.min(Math.max(0, Math.floor(start) || 0), t.length)
+        // End the part at a line break near the limit rather than mid-sentence.
+        let b = Math.min(t.length, a + max)
+        if (b < t.length) {
+          const nl = t.lastIndexOf("\n", b)
+          if (nl > a + max * 0.7) b = nl
+        }
+        const where = a > 0 || b < t.length ? `Characters ${a}–${b} of ${t.length}.${b < t.length ? ` More: get_text from=${b}.` : " End of the page."}\n` : ""
+        return `URL: ${location.href}\nTitle: ${document.title}\n${where}\n${t.slice(a, b)}`
       },
-      [maxChars],
+      [from, maxChars],
     )
     return text ?? "Could not read the page."
   } catch (e) {
     checkAborted(tabId)
     return `Could not read the page: ${(e as Error)?.message ?? e}`
   }
-}
-
-/** Scrolls the ref'd element into view and returns its centre in CSS px. */
-export async function resolveRef(tabId: number, ref: number): Promise<{ x: number; y: number }> {
-  const res = await inPage(
-    tabId,
-    (id: number) => {
-      const el = (globalThis as Refs).__fptAgentRefs?.get(id)
-      if (!el || !el.isConnected) return { error: `ref [${id}] no longer exists — call read_page again.` }
-      el.scrollIntoView({ block: "center", inline: "center", behavior: "instant" })
-      const r = el.getBoundingClientRect()
-      // Hidden now (closed menu, collapsed panel): clicking its centre would hit whatever is at (0, 0).
-      if (r.width < 1 || r.height < 1) return { error: `ref [${id}] is hidden — open the part that contains it or call read_page again.` }
-      return { x: r.left + r.width / 2, y: r.top + r.height / 2 }
-    },
-    [ref],
-  )
-  if (!res) throw new Error(`ref [${ref}] not found`)
-  if ("error" in res) throw new Error(res.error)
-  return res
 }
 
 export async function selectOption(tabId: number, ref: number, value: string): Promise<{ selected: string }> {

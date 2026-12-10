@@ -1,5 +1,6 @@
 // Settings: stored in chrome.storage.local only. Each provider keeps its own key (keys[providerId]).
 import { PROVIDERS, providerById, toChatUrl, type ProviderId } from "@/shared/providers"
+import { isPermissionLevel, permissionOf, type PermissionLevel } from "@/shared/permission"
 
 export const DEFAULT_MAX_STEPS = 200
 export const MIN_STEPS = 5
@@ -21,8 +22,12 @@ export interface StoredSettings {
   maxSteps: number
   /** /goal: how many maxSteps-long turns the agent may chain before it gives up. */
   goalMaxTurns: number
-  /** Safety and comfort features: all on by default, each can be turned off in ⚙. */
+  /** Default permission level of a new session (the composer can change it per session). */
+  permission: PermissionLevel
+  /** Derived from permission (not turbo): kept for older code paths and stored settings. */
   confirmRisky: boolean
+  /** Testing tools: viewport emulation, network log, fault injection and throttling. Off by default. */
+  qaTools: boolean
   redactUrls: boolean
   stopButton: boolean
   notify: boolean
@@ -52,7 +57,9 @@ const FALLBACK: StoredSettings = {
   autoScreenshot: true,
   maxSteps: DEFAULT_MAX_STEPS,
   goalMaxTurns: DEFAULT_GOAL_TURNS,
+  permission: "auto",
   confirmRisky: true,
+  qaTools: false,
   redactUrls: true,
   stopButton: true,
   notify: true,
@@ -103,6 +110,8 @@ export function resolveSettings(stored: Record<string, unknown> | undefined, def
     if (typeof stored.apiKey === "string" && keys[s.provider] === undefined) keys[s.provider] = stored.apiKey
   }
   const p = providerById(s.provider) ?? PROVIDERS[0]
+  // Stored level; else the old "ask before risky actions" switch; else the default.
+  const permission = isPermissionLevel(stored?.permission) || stored?.confirmRisky !== undefined ? permissionOf(stored!) : permissionOf(defaults)
   return {
     provider: p.id,
     customEndpoint: String(s.customEndpoint ?? ""),
@@ -114,7 +123,9 @@ export function resolveSettings(stored: Record<string, unknown> | undefined, def
     autoScreenshot: s.autoScreenshot !== false,
     maxSteps: clampSteps(s.maxSteps),
     goalMaxTurns: clampGoalTurns(s.goalMaxTurns),
-    confirmRisky: s.confirmRisky !== false,
+    permission,
+    confirmRisky: permission !== "turbo",
+    qaTools: s.qaTools === true,
     redactUrls: s.redactUrls !== false,
     stopButton: s.stopButton !== false,
     notify: s.notify !== false,
@@ -156,4 +167,10 @@ export function onSettingsChanged(cb: () => void): () => void {
   }
   chrome.storage.onChanged.addListener(listener)
   return () => chrome.storage.onChanged.removeListener(listener)
+}
+
+/** Switches the model from the composer (a model of the current provider's list). */
+export async function setModel(model: string, vision?: boolean): Promise<void> {
+  const { settings } = await chrome.storage.local.get("settings")
+  await chrome.storage.local.set({ settings: { ...((settings as object | undefined) ?? {}), model, manualModel: false, modelVision: vision } })
 }

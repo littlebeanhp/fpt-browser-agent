@@ -1,5 +1,7 @@
 // Pure reducer: AG-UI events from the agent → the conversation a session shows.
-import { EventType, GOAL_EVENT, imageOf, textOf as resultText, type AgentEvent, type GoalValue, type ResultMeta, type RunEnd, type StepMeta, type TextMeta, type TokenUsage } from "@/agent/agui"
+import { EventType, GOAL_EVENT, METRICS_EVENT, imageOf, textOf as resultText, type AgentEvent, type GoalValue, type ResultMeta, type RunEnd, type StepMeta, type TextMeta, type TokenUsage, type RunMetrics } from "@/agent/agui"
+import type { PermissionLevel } from "@/shared/permission"
+import type { Attachment } from "@/agent/attachments"
 import { RENDER_UI } from "@/agent/tool-schemas"
 import { parseUiSpec, type UiSpec } from "@/shared/ui-spec"
 import { t, type Text } from "@/shared/i18n"
@@ -39,6 +41,12 @@ export interface SessionView {
   /** /goal in progress: the goal and which turn the agent is on. */
   goal?: string
   turn: number
+  /** Permission level chosen in the composer; undefined = the ⚙ default. */
+  permission?: PermissionLevel
+  /** Files attached for the next request (+ button). */
+  attachments: Attachment[]
+  /** Execution performance of the last run. */
+  metrics?: RunMetrics
   /** Tool calls whose arguments are still arriving, by AG-UI toolCallId. */
   calls: Record<string, { name: string; args: string }>
 }
@@ -47,7 +55,7 @@ let uid = 0
 const nextId = () => `i${++uid}`
 
 export function emptySession(n: number, color: string): SessionView {
-  return { n, color, items: [], running: false, phase: "idle", step: 0, maxSteps: 0, turn: 0, usage: { prompt: 0, completion: 0 }, calls: {} }
+  return { n, color, items: [], running: false, phase: "idle", step: 0, maxSteps: 0, turn: 0, usage: { prompt: 0, completion: 0 }, attachments: [], calls: {} }
 }
 
 /** The open activity group of the current turn (created on demand). */
@@ -150,6 +158,7 @@ export function reduce(s: SessionView, ev: AgentEvent): SessionView {
       )
     }
     case EventType.CUSTOM: {
+      if (ev.name === METRICS_EVENT) return { ...s, metrics: ev.value as RunMetrics }
       if (ev.name !== GOAL_EVENT) return s
       const g = ev.value as GoalValue
       return { ...s, turn: g.turn, items: [...closeActivity(s.items), { kind: "notice", id: nextId(), text: goalNotice(g) }] }

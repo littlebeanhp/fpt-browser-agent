@@ -21,7 +21,9 @@ export const PromptInput = ({ className, onSubmit, children, ...props }: PromptI
     }}
     {...props}
   >
-    <InputGroup className="h-auto flex-col items-stretch bg-card shadow-xs has-[[data-slot=input-group-control]:focus-visible]:border-primary/60 has-[[data-slot=input-group-control]:focus-visible]:ring-2 has-[[data-slot=input-group-control]:focus-visible]:ring-ring/15">{children}</InputGroup>
+    {/* InputGroup dims itself when ANY control inside is disabled (has-disabled): the tab chip and the empty-text
+        send button are disabled often, which greyed out the whole box. Only a disabled textarea dims it here. */}
+    <InputGroup className="h-auto flex-col items-stretch bg-card text-foreground shadow-xs has-disabled:bg-card has-disabled:opacity-100 dark:bg-card dark:has-disabled:bg-card has-[textarea:disabled]:opacity-60 has-[[data-slot=input-group-control]:focus-visible]:border-primary/60 has-[[data-slot=input-group-control]:focus-visible]:ring-2 has-[[data-slot=input-group-control]:focus-visible]:ring-ring/15">{children}</InputGroup>
   </form>
 )
 
@@ -40,7 +42,7 @@ export const PromptInputTextarea = ({ onKeyDown, className, ...props }: PromptIn
   }
   return (
     <InputGroupTextarea
-      className={cn("field-sizing-content max-h-44 min-h-10 px-3 text-sm", className)}
+      className={cn("field-sizing-content max-h-44 min-h-10 px-3 text-sm text-foreground placeholder:text-muted-foreground/80", className)}
       onCompositionStart={() => setComposing(true)}
       onCompositionEnd={() => setComposing(false)}
       onKeyDown={handleKeyDown}

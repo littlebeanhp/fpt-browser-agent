@@ -6,7 +6,7 @@ import { clampSteps, resolveSettings, type StoredSettings } from "@/shared/setti
 const defaults: StoredSettings = {
   provider: "token-factory", customEndpoint: "", keys: {}, model: "Qwen3.8-27B", manualModel: false,
   vision: true, autoScreenshot: true, maxSteps: 40,
-  confirmRisky: true, redactUrls: true, stopButton: true, notify: true, saveChats: true, dialogTool: true, handoffTool: true, saveFiles: true,
+  permission: "auto", confirmRisky: true, qaTools: false, redactUrls: true, stopButton: true, notify: true, saveChats: true, dialogTool: true, handoffTool: true, saveFiles: true,
   blockedHosts: [], allowedHosts: [], goalMaxTurns: 20,
 }
 

@@ -61,6 +61,10 @@ export interface GoalValue {
   max?: number
 }
 
+/** CUSTOM event "metrics": the run's execution performance, sent just before RUN_FINISHED / RUN_ERROR. */
+export const METRICS_EVENT = "metrics"
+export type { RunMetrics } from "@/agent/run-metrics"
+
 /** TEXT_MESSAGE_START.metadata: `final` = the answer (else a note between tool calls). */
 export interface TextMeta {
   final: boolean
@@ -160,6 +164,10 @@ export class RunEmitter {
 
   goal(value: GoalValue) {
     this.ev({ type: EventType.CUSTOM, name: GOAL_EVENT, value })
+  }
+
+  metrics(value: import("@/agent/run-metrics").RunMetrics) {
+    this.ev({ type: EventType.CUSTOM, name: METRICS_EVENT, value })
   }
 
   error(message: string) {

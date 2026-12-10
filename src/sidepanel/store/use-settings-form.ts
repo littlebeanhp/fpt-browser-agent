@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react"
 import { PROVIDERS, providerById, toChatUrl, type ProviderId } from "@/shared/providers"
 import { clampGoalTurns, clampSteps, DEFAULT_GOAL_TURNS, DEFAULT_MAX_STEPS, getRawSettings, parseHosts, saveSettings, type Settings } from "@/shared/settings"
 import { t, textOf, type Text } from "@/shared/i18n"
+import type { PermissionLevel } from "@/shared/permission"
 import { forgetChats } from "@/sidepanel/lib/chat-storage"
 import { requestNotifyPermission } from "@/sidepanel/lib/notify"
 import { checkConnection, pickModel, type ModelInfo } from "@/sidepanel/lib/connection-check"
@@ -14,7 +15,8 @@ export interface Options {
   autoScreenshot: boolean
   maxSteps: string
   goalMaxTurns: string
-  confirmRisky: boolean
+  permission: PermissionLevel
+  qaTools: boolean
   redactUrls: boolean
   stopButton: boolean
   notify: boolean
@@ -27,7 +29,7 @@ export interface Options {
 }
 
 const DEFAULT_OPTIONS: Options = {
-  vision: true, autoScreenshot: true, maxSteps: String(DEFAULT_MAX_STEPS), goalMaxTurns: String(DEFAULT_GOAL_TURNS), confirmRisky: true, redactUrls: true, stopButton: true,
+  vision: true, autoScreenshot: true, maxSteps: String(DEFAULT_MAX_STEPS), goalMaxTurns: String(DEFAULT_GOAL_TURNS), permission: "auto", qaTools: false, redactUrls: true, stopButton: true,
   notify: true, saveChats: true, dialogTool: true, handoffTool: true, saveFiles: true, blockedHosts: "", allowedHosts: "",
 }
 
@@ -36,7 +38,8 @@ const optionsOf = (s: Settings): Options => ({
   autoScreenshot: s.autoScreenshot,
   maxSteps: String(s.maxSteps),
   goalMaxTurns: String(s.goalMaxTurns),
-  confirmRisky: s.confirmRisky,
+  permission: s.permission,
+  qaTools: s.qaTools,
   redactUrls: s.redactUrls,
   stopButton: s.stopButton,
   notify: s.notify,
@@ -154,7 +157,9 @@ export function useSettingsForm(onSaved: () => void) {
       autoScreenshot: options.autoScreenshot,
       maxSteps,
       goalMaxTurns: clampGoalTurns(options.goalMaxTurns),
-      confirmRisky: options.confirmRisky,
+      permission: options.permission,
+      confirmRisky: options.permission !== "turbo",
+      qaTools: options.qaTools,
       redactUrls: options.redactUrls,
       stopButton: options.stopButton,
       notify: options.notify,

@@ -141,10 +141,10 @@ this portal`.
 
 | Tool | What it does |
 |---|---|
-| `read_page` | Lists interactive elements (buttons, links, inputs, selects, `cursor:pointer` elements, shadow DOM included), each with a ref `[n]` |
-| `get_text` | Extracts the page's visible text, to read or summarize content |
+| `read_page` | Lists interactive elements (buttons, links, inputs, selects, `cursor:pointer` elements, shadow DOM and same-origin iframes included), each with a ref `[n]`; big pages 250 per `page`, or search with `filter` |
+| `get_text` | Extracts the page's visible text, ~12,000 characters at a time (`from` continues where the last part ended) |
 | `screenshot` | Captures the viewport (JPEG, max 1280px wide) for vision models |
-| `click` / `hover` | Moves the mouse along a real path, then presses/releases; by ref or screenshot coordinates; right-click and double-click |
+| `click` / `hover` | Moves the mouse along a real path, then presses/releases; by ref or screenshot coordinates; right-click and double-click. Refused when the ref was never listed, is disabled, is covered (cookie banner, modal) or no longer matches `expect`; the result reports the effect (navigation, new tab, DOM update, download, failed requests, or no change) |
 | `type` | Clicks the field (with a ref), optionally clears it, types via `Input.insertText`, optionally presses Enter |
 | `key` | Keys and shortcuts: `Enter`, `Tab`, `Escape`, `ctrl+a`, `shift+Tab`, `ArrowDown`… |
 | `scroll` | Mouse-wheel scroll at a point (inner scroll areas included) |
@@ -154,7 +154,15 @@ this portal`.
 | `save_file` | Writes a text file (md, txt, csv, tsv, json, xml, html, yaml, ics…) to `Downloads/FPT Browser Agent`; `screenshot` with `save=true` saves the image there too |
 | `dialog` | Accepts or dismisses a JavaScript dialog (`alert` / `confirm` / `prompt`) that blocks the page |
 | `handoff` | Asks you to do a step yourself (login, OTP, captcha) and waits until you press "Done" |
+| `upload_file` | Puts files you attached with **+** into an upload field or drop zone |
+| `downloads` | Checks the files pages downloaded: complete, failed, empty or an HTML error page |
+| `viewport` / `network` | Testing tools (⚙, off by default): emulate mobile / tablet / desktop; log requests, inject HTTP 500/503, failures, delays, offline / slow 3G — all undone at the end of the request |
 | `render_ui` | Shows results as `cards`, `table`, `stats`, `links` or `callout` components, together with the final answer (no extra LLM round trip) |
+
+**Permission level** (button next to the input, default in ⚙): *Request review* asks before every action that changes
+the page, *Auto* asks only before risky ones, *Turbo* never asks (the hard limits — no passwords/OTP/cards, blocked
+sites — still apply). The model button switches models and shows token usage per model. After each request the status
+line shows steps, time (LLM share), tokens, failed and duplicate actions.
 
 While the agent works, the page gets an orange glow and an orange cursor moves to each click point. After each action
 it takes a screenshot to check the result; history keeps only the 2 latest images to save tokens.

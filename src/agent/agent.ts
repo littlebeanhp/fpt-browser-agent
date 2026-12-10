@@ -14,6 +14,9 @@ import { RENDER_UI, toolsFor } from "@/agent/tool-schemas"
 import { addUsage, RunEmitter, tokenUsage, type AgentEvent, type RunEnd, type TokenUsage } from "@/agent/agui"
 import { judgeGoal } from "@/agent/goal"
 import { parseUiSpec } from "@/shared/ui-spec"
+import { recordUsage } from "@/shared/usage"
+import { MetricsRecorder } from "@/agent/run-metrics"
+import { attachmentNotice, type Attachment } from "@/agent/attachments"
 
 const SHOWN = "Shown to the user."
 
@@ -39,6 +42,7 @@ interface Env {
   tools: ReturnType<typeof toolsFor>
   ctx: ToolContext
   hide: (text: string) => string
+  metrics: MetricsRecorder
 }
 
 export class Agent {
@@ -46,6 +50,8 @@ export class Agent {
   /** AG-UI thread: one per session, across its runs. */
   readonly threadId = crypto.randomUUID()
   private entries: Entry[] = []
+  /** Files the user attached in this conversation (memory only). */
+  private files: Attachment[] = []
   private controller: AbortController | undefined
   private seq = 0
   running = false
@@ -56,6 +62,7 @@ export class Agent {
 
   reset() {
     this.entries = []
+    this.files = []
   }
 
   /** The conversation as the model sees it, for saving. */
@@ -79,13 +86,14 @@ export class Agent {
   }
 
   /** `goal`: keep going, turn after turn, until it is reached (the /goal mode). */
-  async run(task: string, goal?: string): Promise<void> {
+  async run(task: string, goal?: string, attached: Attachment[] = []): Promise<void> {
     if (this.running) return
     this.running = true
     const controller = (this.controller = new AbortController())
     const signal = controller.signal
     const run = new RunEmitter(this.threadId, this.opts.onEvent)
     const total: TokenUsage = { inputTokens: 0, outputTokens: 0 }
+    const metrics = new MetricsRecorder()
     let end: RunEnd | undefined
     let error: string | undefined
     run.started()
@@ -106,18 +114,23 @@ export class Agent {
       // The tab's title and URL are set by the page: never part of the user's own words.
       const hide = (text: string) => (settings.redactUrls ? redactUrlsIn(text) : text)
       const context = wrapUntrusted(hide(`Current tab: id=${tab.id} "${tab.title ?? ""}" ${tab.url ?? ""}`))
+      this.files.push(...attached)
+      const files = this.files
       const ctx: ToolContext = {
         settings,
+        attachments: () => files,
+        runStart: Date.now(),
         confirm: (req) => (this.opts.confirm ? this.opts.confirm(req, signal) : Promise.resolve(false)),
         handoff: (message) => (this.opts.handoff ? this.opts.handoff(message, signal) : Promise.reject(new Error("handoff is not available."))),
       }
-      this.entries.push({ kind: "user", content: `${task}\n\n${context}\n${stepBudget(settings.maxSteps)}${goal ? `\n${goalNotice(goal)}` : ""}` })
+      const notice = attachmentNotice(attached)
+      this.entries.push({ kind: "user", content: `${task}${notice ? `\n\n${notice}` : ""}\n\n${context}\n${stepBudget(settings.maxSteps)}${goal ? `\n${goalNotice(goal)}` : ""}` })
       if (goal) run.goal({ state: "started", turn: 1, goal })
       B.configureStopButton(settings.stopButton ? { stop: t("overlay.stop"), confirm: t("overlay.stopConfirm"), stopped: t("overlay.stopped") } : undefined)
       await B.showOverlay(tab.id!)
-      const tools = toolsFor(settings)
+      const tools = toolsFor({ ...settings, attachments: files.length > 0 })
 
-      const env: Env = { settings, signal, run, total, tools, ctx, hide }
+      const env: Env = { settings, signal, run, total, tools, ctx, hide, metrics }
       for (let turn = 1; ; turn++) {
         const outcome = await this.turn(env, goal ? turn : undefined)
         if (!goal) {
@@ -157,6 +170,7 @@ export class Agent {
       // Only this session's tabs: other sessions may be working in parallel.
       await this.tabs.release()
       // The run's last event comes after the tabs are free, so the panel never sees "done" too early.
+      run.metrics(metrics.snapshot())
       if (error !== undefined) run.error(error)
       else run.finished(end ?? { reason: "answer" }, total)
     }
@@ -164,15 +178,18 @@ export class Agent {
 
   /** One turn: up to maxSteps LLM round trips, ending in an answer (no more tool calls) or the step limit. */
   private async turn(env: Env, goalTurn?: number): Promise<"answer" | "step_limit"> {
-    const { settings, signal, run, total, tools, ctx, hide } = env
+    const { settings, signal, run, total, tools, ctx, hide, metrics } = env
     for (let step = 1; step <= settings.maxSteps; step++) {
       signal.throwIfAborted()
       run.stepStarted({ step, maxSteps: settings.maxSteps, turn: goalTurn })
       const messages = toApiMessages(this.entries)
       if (step === settings.maxSteps) messages.push({ role: "user", content: LAST_STEP_NOTICE })
+      const t0 = Date.now()
       const reply = await chatCompletion({ ...settings, messages, tools, signal })
       const usage = tokenUsage(reply.usage)
       addUsage(total, usage)
+      metrics.step(Date.now() - t0, usage)
+      void recordUsage(settings.model, usage?.inputTokens, usage?.outputTokens).catch(() => {})
       run.stepFinished(step, usage)
       this.entries.push({ kind: "assistant", content: reply.content, toolCalls: reply.toolCalls })
 
@@ -196,17 +213,21 @@ export class Agent {
           this.entries.push({ kind: "tool", callId: call.id, text: ok ? SHOWN : ui, untrusted: false, error: !ok })
           continue
         }
+        const note = metrics.call(call.function.name, args)
+        const started = Date.now()
         try {
           if (typeof args === "string") throw new Error(args)
           const result = await runToolCall(this.tabs, call.function.name, args, settings, signal, ctx)
-          result.text = hide(result.text)
+          metrics.result(call.function.name, args, Date.now() - started, true)
+          result.text = hide(result.text) + (note ? `\n${note}` : "")
           run.toolResult(id, true, result.text, result.image)
           if (result.image) image = result.image
           this.entries.push({ kind: "tool", callId: call.id, text: result.text, untrusted: !!result.untrusted, error: false })
         } catch (e) {
           if (signal.aborted) throw e
+          metrics.result(call.function.name, args, Date.now() - started, false)
           const err = e as Error & { untrusted?: boolean }
-          const text = hide(err?.name === "TimeoutError" ? `tool did not respond within ${TOOL_TIMEOUT_MS / 1000}s` : String(err?.message ?? e))
+          const text = hide(err?.name === "TimeoutError" ? `tool did not respond within ${TOOL_TIMEOUT_MS / 1000}s` : String(err?.message ?? e)) + (note ? `\n${note}` : "")
           run.toolResult(id, false, text)
           this.entries.push({ kind: "tool", callId: call.id, text, untrusted: !!err?.untrusted, error: true })
         }

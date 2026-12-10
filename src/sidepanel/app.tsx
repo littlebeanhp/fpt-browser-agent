@@ -44,7 +44,7 @@ export function App() {
       ) : (
         <>
           <Conversation key={session.n} session={session} onPick={(text) => store.send(session.n, text)} />
-          <Composer session={session} disabled={!ready} />
+          <Composer session={session} disabled={!ready} settings={settings} onOpenSettings={() => setSettingsOpen(true)} />
         </>
       )}
     </div>

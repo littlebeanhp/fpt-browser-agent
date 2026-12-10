@@ -3,12 +3,16 @@
  * references). Lists interactive elements with numeric refs, stored in globalThis.__fptAgentRefs.
  * Refs are stable for the document's lifetime: an element keeps its number across snapshots, so a ref the
  * model read earlier can never silently point at a different element after the page re-renders.
+ * Pages: big pages are listed `maxItems` at a time (page 1 = in view first); `filter` keeps only lines that
+ * contain the text. Refs actually listed are remembered (__fptAgentShown): acting on a ref the model never saw
+ * is refused, so a guessed ref cannot hit an unknown element. Same-origin iframes are walked too.
  */
-export function snapshotInPage(maxItems: number): string {
-  const g = globalThis as unknown as { __fptAgentRefs?: Map<number, Element>; __fptAgentIds?: WeakMap<Element, number>; __fptAgentNext?: number }
+export function snapshotInPage(maxItems: number, page = 1, filter = ""): string {
+  const g = globalThis as unknown as { __fptAgentRefs?: Map<number, Element>; __fptAgentIds?: WeakMap<Element, number>; __fptAgentNext?: number; __fptAgentShown?: Set<number> }
   const refs = (g.__fptAgentRefs ??= new Map<number, Element>())
   const ids = (g.__fptAgentIds ??= new WeakMap<Element, number>())
-  for (const [id, el] of refs) if (!el.isConnected) refs.delete(id)
+  const shown = (g.__fptAgentShown ??= new Set<number>())
+  for (const [id, el] of refs) if (!el.isConnected) (refs.delete(id), shown.delete(id))
   const refOf = (el: Element) => {
     let id = ids.get(el)
     if (id === undefined) {
@@ -109,26 +113,38 @@ export function snapshotInPage(maxItems: number): string {
     )
   }
 
-  const found: { el: HTMLElement; inView: boolean }[] = []
+  const found: { el: HTMLElement; inView: boolean; frame: boolean }[] = []
   let walked = 0
-  const walk = (root: Node) => {
-    const tw = document.createTreeWalker(root, NodeFilter.SHOW_ELEMENT)
+  let closedFrames = 0
+  // ox, oy: offset of a same-origin iframe's viewport in the top page.
+  const walk = (root: Node, ox: number, oy: number, frame: boolean) => {
+    const tw = (root.ownerDocument ?? (root as Document)).createTreeWalker(root, NodeFilter.SHOW_ELEMENT)
     let el: Element | null
     while ((el = tw.nextNode() as Element | null) && walked < 20000) {
       walked++
-      if (el.shadowRoot) walk(el.shadowRoot)
+      if (el.shadowRoot) walk(el.shadowRoot, ox, oy, frame)
       if (el.id === "__fpt_agent_overlay") continue
+      if (el.tagName === "IFRAME" || el.tagName === "FRAME") {
+        const fr = el.getBoundingClientRect()
+        if (fr.width <= 50 || fr.height <= 50) continue
+        let doc: Document | null = null
+        try {
+          doc = (el as HTMLIFrameElement).contentDocument
+        } catch {}
+        if (doc?.documentElement) walk(doc, ox + fr.left + el.clientLeft, oy + fr.top + el.clientTop, true)
+        else closedFrames++
+        continue
+      }
       if (!interactive(el) && !pointerish(el)) continue
       const r = el.getBoundingClientRect()
       if (!isVisible(el, r)) continue
-      found.push({ el: el as HTMLElement, inView: r.bottom > 0 && r.top < vh && r.right > 0 && r.left < vw })
+      const top = r.top + oy, left = r.left + ox
+      found.push({ el: el as HTMLElement, inView: top + r.height > 0 && top < vh && left + r.width > 0 && left < vw, frame })
     }
   }
-  walk(document)
+  walk(document, 0, 0, false)
 
-  const ordered = [...found.filter((f) => f.inView), ...found.filter((f) => !f.inView)].slice(0, maxItems)
-  const lines = ordered.map(({ el, inView }) => {
-    const id = refOf(el)
+  const describe = (el: HTMLElement, inView: boolean, frame: boolean, id: number) => {
     let line = `[${id}] ${roleOf(el)} "${nameOf(el)}"`
     if (el.tagName === "INPUT" || el.tagName === "TEXTAREA") {
       const i = el as HTMLInputElement
@@ -145,21 +161,37 @@ export function snapshotInPage(maxItems: number): string {
     if ((el as HTMLButtonElement).disabled || el.getAttribute("aria-disabled") === "true") line += " (disabled)"
     const href = el.tagName === "A" ? el.getAttribute("href") : null
     if (href && !href.startsWith("javascript")) line += ` href="${clean(href, 70)}"`
+    if (frame) line += " (in iframe)"
     if (!inView) line += " (off-screen)"
     return line
+  }
+
+  const all = [...found.filter((f) => f.inView), ...found.filter((f) => !f.inView)]
+  const want = clean(filter, 100).toLowerCase()
+  // Filtering needs the line text; only matching (or paged-in) elements get a ref and count as shown.
+  const matched = want ? all.filter((f) => `${roleOf(f.el)} "${nameOf(f.el)}" ${f.el.getAttribute("href") ?? ""}`.toLowerCase().includes(want)) : all
+  const size = Math.max(1, maxItems)
+  const pages = Math.max(1, Math.ceil(matched.length / size))
+  const pg = Math.min(Math.max(1, Math.floor(page) || 1), pages)
+  const slice = matched.slice((pg - 1) * size, pg * size)
+  const lines = slice.map((f) => {
+    const id = refOf(f.el)
+    shown.add(id)
+    return describe(f.el, f.inView, f.frame, id)
   })
 
-  const iframes = [...document.querySelectorAll("iframe")].filter((f) => {
-    const r = f.getBoundingClientRect()
-    return r.width > 50 && r.height > 50
-  }).length
   const se = document.scrollingElement || document.documentElement
+  const from = (pg - 1) * size + 1
+  const range = slice.length ? `${from}–${from + slice.length - 1}` : "none"
+  const more = pg < pages ? ` More: read_page page=${pg + 1}${want ? ` filter="${want}"` : ""}, or read_page filter="<text>" to find one element.` : ""
   const head = [
     `URL: ${location.href}`,
     `Title: ${document.title}`,
     `Viewport: ${vw}x${vh} CSS px, vertical scroll ${Math.round(se.scrollTop)}/${Math.max(0, se.scrollHeight - vh)}`,
-    iframes ? `${iframes} iframe(s) on the page (elements inside iframes have no ref; use screenshot + coordinates).` : "",
-    `Interactive elements (${found.length} total, ${ordered.length} shown):`,
+    closedFrames ? `${closedFrames} cross-origin iframe(s): elements inside them have no ref (use screenshot + coordinates).` : "",
+    want
+      ? `Interactive elements matching "${want}": ${matched.length} of ${found.length}; showing ${range} (page ${pg}/${pages}).${more}`
+      : `Interactive elements: ${found.length} total; showing ${range} (page ${pg}/${pages}).${more}`,
   ].filter(Boolean)
   return [...head, ...lines].join("\n")
 }

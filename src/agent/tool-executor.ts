@@ -2,7 +2,8 @@
 import * as B from "@/browser"
 import { checkTypedText, keysWriteText, safeUrl } from "@/agent/security"
 import { saveDataUrl, saveText } from "@/agent/save-file"
-import { guardAction, guardSite, type ToolContext } from "@/agent/guard"
+import { guardAction, guardReview, guardSite, type ToolContext } from "@/agent/guard"
+import { executeExtraTool, EXTRA_TOOL_NAMES } from "@/agent/tool-executor-extra"
 import type { SessionTabs } from "@/agent/session-tabs"
 
 export interface ToolResult {
@@ -31,13 +32,13 @@ const urlTarget = (raw: unknown): string | undefined => {
 
 const has = (v: unknown) => v !== undefined && v !== null
 
-/** Point for a tool's (ref | x,y) arguments, in CSS px. */
-async function pointOf(tabId: number, a: Args, prefix = ""): Promise<B.Point> {
+/** Point for a tool's (ref | x,y) arguments, in CSS px. `strict`: refuse disabled / covered targets. */
+async function pointOf(tabId: number, a: Args, prefix = "", strict = true): Promise<B.Point & { label?: string }> {
   const ref = a[`${prefix}ref`]
   if (has(ref)) {
-    const p = await B.resolveRef(tabId, Number(ref))
+    const p = await B.resolveRef(tabId, Number(ref), { expect: typeof a.expect === "string" && !prefix ? a.expect : undefined, strict })
     await B.pause(tabId, 150)
-    return p
+    return { x: p.x, y: p.y, label: `${p.role} "${p.name.slice(0, 60)}"` }
   }
   const x = a[`${prefix}x`]
   const y = a[`${prefix}y`]
@@ -52,11 +53,12 @@ async function refuseSecretField(tabId: number): Promise<void> {
 
 export async function executeTool(tabs: SessionTabs, tabId: number, name: string, a: Args, ctx?: ToolContext): Promise<ToolResult> {
   if (name !== "handoff" && name !== "tabs") await guardSite(ctx, tabId, name === "navigate" ? urlTarget(a.url) : undefined)
+  if (EXTRA_TOOL_NAMES.has(name)) return executeExtraTool(tabId, name, a, ctx)
   switch (name) {
     case "read_page":
-      return { text: await B.snapshot(tabId), untrusted: true }
+      return { text: await B.snapshot(tabId, { page: Number(a.page) || 1, filter: typeof a.filter === "string" ? a.filter : "" }), untrusted: true }
     case "get_text":
-      return { text: await B.pageText(tabId), untrusted: true }
+      return { text: await B.pageText(tabId, Number(a.from) || 0), untrusted: true }
     case "screenshot": {
       const image = await B.screenshot(tabId)
       const saved = a.save === true ? await saveShot(ctx, image.dataUrl, a.filename) : ""
@@ -68,16 +70,18 @@ export async function executeTool(tabs: SessionTabs, tabId: number, name: string
       await guardAction(ctx, tabId, "click", has(a.ref) ? { ref: Number(a.ref) } : { x: p.x, y: p.y })
       const button = a.button === "right" || a.button === "middle" ? a.button : "left"
       await B.click(tabId, p.x, p.y, { button, clickCount: a.double ? 2 : 1 })
-      return { text: `Clicked ${has(a.ref) ? `ref [${a.ref}]` : `(${a.x}, ${a.y})`}.` }
+      // The element's name is page text.
+      return has(a.ref) ? { text: `Clicked ref [${a.ref}] ${p.label}.`, untrusted: true } : { text: `Clicked (${a.x}, ${a.y}).` }
     }
     case "hover": {
-      const p = await pointOf(tabId, a)
+      const p = await pointOf(tabId, a, "", false)
       await B.hover(tabId, p.x, p.y)
       return { text: "Moved the mouse there." }
     }
     case "type": {
       const text = String(a.text ?? "")
       checkTypedText(text)
+      await guardReview(ctx, tabId, "type", text.slice(0, 80))
       if (has(a.ref)) {
         const p = await pointOf(tabId, a)
         await B.click(tabId, p.x, p.y)
@@ -105,7 +109,7 @@ export async function executeTool(tabs: SessionTabs, tabId: number, name: string
       return { text: `Pressed ${combos.join(" ")}.` }
     }
     case "scroll": {
-      const p = has(a.ref) || typeof a.x === "number" ? await pointOf(tabId, a) : await B.viewportCenter(tabId)
+      const p = has(a.ref) || typeof a.x === "number" ? await pointOf(tabId, a, "", false) : await B.viewportCenter(tabId)
       const px = 300 * Math.min(20, Math.max(1, Number(a.amount) || 3))
       const dirs: Record<string, [number, number]> = { down: [0, px], up: [0, -px], right: [px, 0], left: [-px, 0] }
       const [dx, dy] = dirs[String(a.direction)] ?? dirs.down
@@ -114,16 +118,19 @@ export async function executeTool(tabs: SessionTabs, tabId: number, name: string
     }
     case "drag": {
       const from = await pointOf(tabId, a, "from_")
-      const to = await pointOf(tabId, a, "to_")
+      const to = await pointOf(tabId, a, "to_", false)
+      await guardReview(ctx, tabId, "drag", "")
       await B.drag(tabId, from, to)
       return { text: "Dragged and dropped." }
     }
     case "select_option": {
+      await guardReview(ctx, tabId, "select_option", String(a.value ?? ""))
       const r = await B.selectOption(tabId, Number(a.ref), String(a.value ?? ""))
       return { text: `Selected "${r.selected}".`, untrusted: true }
     }
     case "navigate": {
       const url = String(a.url ?? "").trim()
+      await guardReview(ctx, tabId, "navigate", url.slice(0, 200))
       if (url === "back") await chrome.tabs.goBack(tabId).catch(() => {})
       else if (url === "forward") await chrome.tabs.goForward(tabId).catch(() => {})
       else if (url === "reload") await chrome.tabs.reload(tabId)
@@ -140,9 +147,11 @@ export async function executeTool(tabs: SessionTabs, tabId: number, name: string
     }
     case "tabs":
       if (a.action === "new") await guardSite(ctx, -1, urlTarget(a.url))
+      if (a.action === "new" || a.action === "close") await guardReview(ctx, tabs.tabId ?? -1, `tabs ${a.action}`, String(a.url ?? a.tab_id ?? ""))
       return tabsTool(tabs, a)
     case "dialog": {
       const open = B.pendingDialog(tabId)
+      await guardReview(ctx, tabId, "dialog", `${a.action}: ${open?.message ?? ""}`.slice(0, 120))
       await B.handleDialog(tabId, a.action === "accept", typeof a.text === "string" ? a.text : undefined)
       return { text: `${a.action === "accept" ? "Accepted" : "Dismissed"} the ${open?.type ?? ""} dialog.`.replace("  ", " ") }
     }

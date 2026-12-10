@@ -5,6 +5,7 @@ import path from "node:path"
 import { primitiveTests, securityTests } from "./e2e-browser.mjs"
 import { check, extDir, failures, findChrome, launch, openPanel, outDir, root, startServer, wait } from "./e2e-env.mjs"
 import { featureTests } from "./e2e-features.mjs"
+import { newFeatureTests } from "./e2e-new-features.mjs"
 import { settingsTests } from "./e2e-settings.mjs"
 import { llmTest } from "./e2e-llm.mjs"
 
@@ -64,7 +65,7 @@ try {
   const userMsg = call?.messages?.find((m) => m.role === "user")?.content ?? ""
   check("tab title/URL reach the model only as untrusted data", /<untrusted_web_content>\nCurrent tab: id=\d+ "Agent test page"/.test(userMsg), userMsg.slice(0, 160))
   check("tab chip shows the session's tab", (await panel.$eval("#tabChip", (e) => e.textContent)).includes("Agent test page"))
-  check("token usage shown after the turn", /Token: 5 vào/.test(await panel.$eval("#status", (e) => e.textContent)))
+  check("run metrics (steps, time, tokens) shown after the turn", /\d+ bước · .*LLM.*5\/\d+ token/.test(await panel.$eval("#status", (e) => e.textContent)), await panel.$eval("#status", (e) => e.textContent))
   await panel.click("#clearChat")
 
   // ------------------------------------------------------------ generative UI (render_ui) through AG-UI events
@@ -92,6 +93,7 @@ try {
   await primitiveTests(panel, page, tabId)
   await securityTests(panel, page, tabId, pageUrl)
   await featureTests(panel, page, tabId)
+  await newFeatureTests(panel, page, tabId)
 
   // ------------------------------------------------------------ sessions and tab ownership
   const multi = await panel.evaluate(async (tabId) => {

@@ -8,6 +8,8 @@ export interface PromptOptions {
   confirmRisky?: boolean
   handoffTool?: boolean
   saveFiles?: boolean
+  qaTools?: boolean
+  permission?: "review" | "auto" | "turbo"
 }
 
 function observation({ vision, autoScreenshot }: PromptOptions): string {
@@ -23,11 +25,13 @@ function observation({ vision, autoScreenshot }: PromptOptions): string {
   ].join("\n")
 }
 
-function extra({ confirmRisky, handoffTool, saveFiles }: PromptOptions): string {
+function extra({ confirmRisky, handoffTool, saveFiles, qaTools, permission }: PromptOptions): string {
   const lines: string[] = []
-  if (confirmRisky !== false) lines.push("- Buttons that send, pay, delete, publish or change an account make the extension ask the user itself. If the user declines you get an error: do not retry or look for another way, report it.")
+  if (permission === "review") lines.push("- The user reviews every action that changes the page (clicks, typing, navigation): each one waits for their approval, so take the most direct path and avoid exploratory clicks.")
+  else if (confirmRisky !== false) lines.push("- Buttons that send, pay, delete, publish or change an account make the extension ask the user itself. If the user declines you get an error: do not retry or look for another way, report it.")
   if (handoffTool !== false) lines.push("- For steps only the user can do (login, password, OTP, captcha) call handoff with clear instructions instead of just replying.")
   if (saveFiles !== false) lines.push("- Files: when the user asks you to write, export, create or save a file (report, notes, CSV, JSON, HTML…), call save_file. Never paste the content and ask the user to save it themselves. When they ask for a screenshot, call screenshot with save=true (it also appears in the chat). Afterwards tell them the file name; the folder is Downloads/FPT Browser Agent.")
+  if (qaTools) lines.push("- Testing tools: viewport emulates phone/tablet/desktop sizes; network logs requests and injects faults (HTTP 500/503, failures, delays, offline, slow 3G). Use them only when the user asks to test; report what the site did under each condition (error message shown? retry? broken layout?) with evidence, and reset afterwards.")
   return lines.length ? `\n${lines.join("\n")}` : ""
 }
 
@@ -40,15 +44,16 @@ Current time: ${time} (Vietnam time, UTC+7).
 # Observing the page
 - read_page returns the URL, title, scroll position and the interactive elements, one per line: [ref] role "name" + state (value="…", selected="…" options=[…], (checked)/(unchecked), expanded=…, (disabled), href="…", (off-screen)).
 - An element keeps the same ref until the page navigates to a new document. If a tool says a ref no longer exists or is hidden, call read_page again.
+- Big pages are listed 250 elements per page; the header says how many exist. If the element you need is not listed, call read_page with filter="<its text>" (or page=2…). Only use refs you have seen listed: other refs are refused.
 - (off-screen) elements can be clicked/typed into directly by ref: the tool scrolls to them. Only scroll to see or load more content.
-- read_page lists interactive elements only. To read content (articles, search results, tables, prices…) use get_text.
+- read_page lists interactive elements only. To read content (articles, search results, tables, prices…) use get_text. Long pages come in parts: when it says "More: get_text from=N", read on before concluding.
 ${observation(opts)}
 
 # How to work
 1. Multi-step request: before the first tool call, write a 1–3 line plan. Afterwards add at most one short sentence per turn, only when useful.
 2. Act by ref whenever one exists. Forms: type with ref (clear=true to replace existing text). Native select elements: select_option. Custom dropdowns/autocomplete: click or type to open, read_page, then pick the item that appeared.
 3. Batch several tool calls in one turn when they don't depend on each other's results (e.g. filling several fields of one form). After an action that changes the page (navigate, submit, a click that opens a page/menu/dialog), end the turn and observe before continuing.
-4. Verify: after an important action, confirm on the page (${verify}: field value, message, URL) that it took effect. Never report success without evidence.
+4. Verify: action results report their effect ("Effect: …", downloads, failed requests). "NO change" means it did not work: never report success then. For clicks whose effect matters, pass expect="<name from read_page>" so a changed page cannot make you click something else. After an important action, also confirm on the page (${verify}: field value, message, URL) that it took effect. Never report success without evidence.
 5. When stuck: read the tool's error carefully (it usually says how to fix it). Never repeat a call that just failed unchanged; after 2 failures switch approach (Tab/Enter instead of click, Escape to close a popup, scroll, open the URL directly, another site).
 6. Cookie banners, ads or notices covering the page: close them (close/reject button or Escape), then continue.
 7. Looking things up: navigate straight to a search URL (https://www.google.com/search?q=…); on a captcha use https://duckduckgo.com/?q=… or https://www.bing.com/search?q=…. If you know the target URL for certain, open it directly.

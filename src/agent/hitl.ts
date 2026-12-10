@@ -2,9 +2,9 @@
 // A button's label (or the site it is on) is matched against these phrases after normalisation (lower case, no
 // diacritics, đ→d, non-alphanumerics → space). A phrase starting with "=" must match the WHOLE label.
 
-export type Category = "send_message" | "purchase" | "transfer_money" | "publish" | "delete" | "account_change" | "sensitive_site"
+export type Category = "send_message" | "purchase" | "transfer_money" | "publish" | "delete" | "account_change" | "sensitive_site" | "review_action"
 
-export const KEYWORDS: Record<Exclude<Category, "sensitive_site">, string[]> = {
+export const KEYWORDS: Record<Exclude<Category, "sensitive_site" | "review_action">, string[]> = {
   send_message: ["=gửi", "gửi ngay", "gửi thư", "gửi email", "gửi tin nhắn", "gửi tin", "gửi đi", "=send", "send now", "send email", "send message"],
   purchase: ["đặt hàng", "thanh toán", "mua ngay", "xác nhận đơn", "xác nhận đặt", "đặt vé", "đặt phòng", "đặt chỗ", "=buy", "buy now", "place order", "pay now", "=pay", "checkout", "complete purchase", "complete booking", "one click", "1 click", "subscribe now"],
   transfer_money: ["chuyển tiền", "chuyển khoản", "xác nhận chuyển", "rút tiền", "nạp tiền", "transfer money", "confirm transfer", "send money", "withdraw"],

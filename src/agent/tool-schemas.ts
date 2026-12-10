@@ -1,11 +1,13 @@
 // Tool definitions sent to the model (OpenAI function-calling format). English, like the system prompt.
 import { UI_BLOCK_TYPES } from "@/shared/ui-spec"
+import { EXTRA_TOOLS } from "@/agent/tool-schemas-extra"
 
 export type ToolName =
   | "read_page" | "get_text" | "screenshot" | "click" | "hover" | "type" | "key"
   | "scroll" | "drag" | "select_option" | "navigate" | "tabs" | "wait" | "dialog" | "handoff" | "save_file" | "render_ui"
+  | "upload_file" | "downloads" | "viewport" | "network"
 
-interface ToolSchema {
+export interface ToolSchema {
   name: ToolName
   description: string
   parameters: { type: "object"; properties: Record<string, object>; required?: string[] }
@@ -16,18 +18,22 @@ const num = { type: "number" }
 const str = (description: string) => ({ type: "string", description })
 const px = (axis: "x" | "y") => ({ type: "number", description: `${axis} in pixels on the most recent screenshot` })
 const at = { ref: int("Element ref from read_page (preferred)"), x: px("x"), y: px("y") }
+const expect = str("The element's name as listed by read_page (e.g. \"Save\"). The action is refused if the ref now names something else: pass it for buttons and links whose effect matters.")
 
-export const TOOLS: readonly ToolSchema[] = [
+const CORE_TOOLS: readonly ToolSchema[] = [
   {
     name: "read_page",
     description:
-      "List the page URL, title, scroll position and interactive elements, each with a ref [n] (an element keeps its ref). Call it on a new page or after the page changed. Has no body text: use get_text to read content.",
-    parameters: { type: "object", properties: {} },
+      "List the page URL, title, scroll position and interactive elements, each with a ref [n] (an element keeps its ref). Call it on a new page or after the page changed. Big pages are listed 250 elements per page (in view first): when the element you need is not listed, search with filter instead of guessing a ref. Has no body text: use get_text to read content.",
+    parameters: {
+      type: "object",
+      properties: { filter: str("Only elements whose role, name or link contains this text (case-insensitive), e.g. \"delete\" or \"next\""), page: int("Page of the listing, 1 = default") },
+    },
   },
   {
     name: "get_text",
-    description: "Read the visible text of the whole page, including parts not scrolled into view (up to ~12,000 characters). Use it to read, summarize or find information.",
-    parameters: { type: "object", properties: {} },
+    description: "Read the visible text of the whole page, including parts not scrolled into view, ~12,000 characters at a time. When the result says More: get_text from=N, call again with that from to read the rest before concluding. Use it to read, summarize or find information.",
+    parameters: { type: "object", properties: { from: int("Character offset to start from (from the previous result's More: hint)") } },
   },
   {
     name: "screenshot",
@@ -51,11 +57,12 @@ export const TOOLS: readonly ToolSchema[] = [
   {
     name: "click",
     description:
-      "Move the mouse and click like a person. Pass ref (scrolls to the element, even off-screen); use x,y only for things without a ref (canvas, iframe…).",
+      "Move the mouse and click like a person. Pass ref (scrolls to the element, even off-screen); use x,y only for things without a ref (canvas, cross-origin iframe…). Refused when the ref was never listed, is disabled or is covered by a popup. The result says what changed (navigation, new tab, page update, download, failed requests, or NO change).",
     parameters: {
       type: "object",
       properties: {
         ...at,
+        expect,
         button: { type: "string", enum: ["left", "right", "middle"] },
         double: { type: "boolean", description: "Double-click" },
       },
@@ -199,20 +206,34 @@ export const TOOLS: readonly ToolSchema[] = [
   },
 ]
 
+export const TOOLS: readonly ToolSchema[] = [...CORE_TOOLS, ...EXTRA_TOOLS]
+
 /** Tools answered by the panel itself, not the browser. */
 export const RENDER_UI = "render_ui"
 
 /** Tools that act on the page: followed by a load wait and (with vision) an automatic screenshot. */
-export const ACTIONS = new Set<string>(["click", "type", "key", "scroll", "drag", "navigate", "tabs", "select_option", "hover", "dialog"])
+export const ACTIONS = new Set<string>(["click", "type", "key", "scroll", "drag", "navigate", "tabs", "select_option", "hover", "dialog", "upload_file", "viewport"])
+
+/** Actions whose consequence is reported (navigation, new tab, DOM change, downloads, failed requests). */
+export const OBSERVED = new Set<string>(["click", "key", "type", "drag", "select_option", "upload_file", "dialog"])
+
+/** Testing tools: only when ⚙ "testing tools" is on. */
+const QA = new Set<string>(["viewport", "network"])
 
 export interface ToolOptions {
   vision: boolean
   dialogTool?: boolean
   handoffTool?: boolean
   saveFiles?: boolean
+  qaTools?: boolean
+  /** The user attached files in this conversation (upload_file is offered only then). */
+  attachments?: boolean
 }
 
-export function toolsFor({ vision, dialogTool = true, handoffTool = true, saveFiles = true }: ToolOptions) {
-  // A text-only model cannot look at a screenshot, but the user can still ask for one to keep.
-  return TOOLS.filter((t) => (vision || saveFiles || t.name !== "screenshot") && (saveFiles || t.name !== "save_file") && (dialogTool || t.name !== "dialog") && (handoffTool || t.name !== "handoff")).map((t) => ({ type: "function" as const, function: t }))
+export function toolsFor({ vision, dialogTool = true, handoffTool = true, saveFiles = true, qaTools = false, attachments = false }: ToolOptions) {
+  const off = (name: string) =>
+    // A text-only model cannot look at a screenshot, but the user can still ask for one to keep.
+    (name === "screenshot" && !vision && !saveFiles) || (name === "save_file" && !saveFiles) || (name === "dialog" && !dialogTool) ||
+    (name === "handoff" && !handoffTool) || (QA.has(name) && !qaTools) || (name === "upload_file" && !attachments)
+  return TOOLS.filter((t) => !off(t.name)).map((t) => ({ type: "function" as const, function: t }))
 }
